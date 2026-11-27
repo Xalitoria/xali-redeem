@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.xalitoria.util.bukkit.visiblePlayerNames
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.send
 import com.xalitoria.util.message.toComponent
@@ -96,8 +97,9 @@ class RedeemCommand(private val plugin: XaliRedeem) {
     // --- Arguments ------------------------------------------------------------------------------------------
 
     private fun playerArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
-        Commands.argument("player", StringArgumentType.word()).suggests { _, builder ->
-            plugin.server.onlinePlayers.map { it.name }.filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
+        Commands.argument("player", StringArgumentType.word()).suggests { ctx, builder ->
+            plugin.server.visiblePlayerNames(ctx.source.sender)
+                .filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
             builder.buildFuture()
         }
 
