@@ -17,7 +17,6 @@ import mc.xalitoria.redeem.paper.voucher.Voucher
 import net.xalitoria.redeem.PendingReward
 import net.xalitoria.redeem.StoredReward
 import org.bukkit.entity.Player
-import org.bukkit.inventory.ItemStack
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap

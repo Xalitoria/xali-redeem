@@ -1,7 +1,6 @@
 package mc.xalitoria.redeem.paper.external
 
 import mc.xalitoria.redeem.paper.XaliRedeem
-import mc.xalitoria.redeem.paper.service.PendingEntry
 import mc.xalitoria.redeem.paper.voucher.Status
 import net.xalitoria.menu.Action
 import net.xalitoria.menu.Catalog
