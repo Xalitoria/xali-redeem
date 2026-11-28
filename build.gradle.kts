@@ -27,7 +27,7 @@ paper {
     main = "mc.xalitoria.redeem.paper.XaliRedeem"
     prefix = "XaliRedeem"
     author = "audizian"
-    website = "https://xalitoria.com"
+    website = "https://github.com/Xalitoria/xali-redeem"
     description = "Vouchers redeemed from a menu or a command, with conditions such as inventory space and permissions."
     apiVersion = "26.2"
     load = Load.POSTWORLD
