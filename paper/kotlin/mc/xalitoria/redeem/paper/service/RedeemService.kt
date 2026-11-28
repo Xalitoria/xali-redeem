@@ -1,5 +1,6 @@
 package mc.xalitoria.redeem.paper.service
 
+import com.xalitoria.util.cache.OfflineCache
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.send
 import kotlinx.coroutines.launch
@@ -50,7 +51,7 @@ class RedeemService(private val plugin: XaliRedeem) {
     private val pendingById = ConcurrentHashMap<Long, StoredReward>()
 
     /** What players who are not online here hold, as the database had it when it was last read in the background; for the placeholders. */
-    private val offline = OfflineCache<Map<String, Holding>>(plugin.scope, { OFFLINE_MAX_AGE_MILLIS }, { player, e -> plugin.logger.warning("Could not read the vouchers of $player: ${e.message}") }) {
+    private val offline = OfflineCache<UUID, Map<String, Holding>>(plugin.scope, { OFFLINE_MAX_AGE_MILLIS }, { player, e -> plugin.logger.warning("Could not read the vouchers of $player: ${e.message}") }) {
         HoldingRepository.of(it)
     }
 

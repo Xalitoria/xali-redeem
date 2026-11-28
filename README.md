@@ -260,7 +260,6 @@ What they cannot show (the plugin on a Folia server with XaliMenu, a player clic
 | Test | Covers |
 |---|---|
 | `VoucherFiles` | Reading voucher files, the bundled example and misspelled keys. |
-| `OfflineReads` | What the placeholders keep of a player who is not online: empty until the first read, a player with no row, a read again when it is old or invalid, a read that fails, and a player who is forgotten. |
 | `HoldingStore` | The database rules: holding, giving, taking, cooldowns, limits, giving back, and redeems racing for the last voucher. |
 | `ConfigFile` | The defaults and wrong values of `config.yml`. |
 
