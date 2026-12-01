@@ -15,7 +15,7 @@ subprojects {
         "paper" -> "mc.xalitoria.redeem.paper"
         else -> error("No group for $path")
     }
-    version = "0.5.0"
+    version = "0.5.1"
 }
 
 tasks.named("build") {
