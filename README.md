@@ -49,8 +49,8 @@ is on, and nothing of it is loaded otherwise.
 
 ### Removal
 
-Delete the jar. `plugins/XaliRedeem/`, the table `<prefix>holding` and `plugins/XaliMenu/menus/redeem.conf` stay. Delete
-the menu file too, or XaliMenu reports a menu that names an action that is gone.
+Delete the jar. `plugins/XaliRedeem/` (with its `menus/` folder), the table `<prefix>holding` and any menu of your own in `plugins/XaliMenu/menus`
+stay. Delete a menu of your own that names an action of XaliRedeem too, or XaliMenu reports a menu that names an action that is gone.
 
 ## How it works
 
@@ -75,7 +75,7 @@ the menu file too, or XaliMenu reports a menu that names an action that is gone.
 | `plugins/XaliRedeem/language/<language>.yml` | Every message, written with the defaults on the first start. |
 | `plugins/XaliRedeem/vouchers/<name>.yml` | One voucher each. |
 | `plugins/XaliRedeem/xaliredeem.db` | The data, with `database.type: sqlite`. |
-| `plugins/XaliMenu/menus/redeem.conf` | The menu, written when it is missing (`menu.write-menu`). |
+| `plugins/XaliRedeem/menus/vouchers.conf` | The menu `xaliredeem:vouchers`, written again at every start (`menu.write-menu`). |
 
 `/redeem admin reload` reads the configuration, the language and the vouchers again. A voucher that is wrong is left out and the
 console says why; the others load. In a voucher file a misspelled key is an error, not ignored.
@@ -87,8 +87,8 @@ console says why; the others load. In a voucher file a misspelled key is an erro
 | `debug` | `false` | Log what the plugin does. `/redeem admin debug` toggles it. |
 | `language` | `en-us` | The file in `language/` that messages are read from. |
 | `menu.enabled` | `true` | Use XaliMenu for the menu. Without XaliMenu the console says so once and the chat list is used. Turning it on while the server runs needs `/xmenu reload` to read the menu file. |
-| `menu.name` | `redeem` | The name of the menu in XaliMenu. |
-| `menu.write-menu` | `true` | Write that menu file when it is missing, so it can be edited there. |
+| `menu.name` | `xaliredeem:vouchers` | The menu `/redeem` opens: an id, or the name of a menu of your own in `plugins/XaliMenu/menus`. |
+| `menu.write-menu` | `true` | Keep the shipped menu in `plugins/XaliRedeem/menus` up to date: it is written again at every start, so a change made there is lost. |
 | `per-page` | `8` | Lines per page of `/redeem list`. |
 | `database.*` | SQLite | `sqlite`, `mariadb` or `mysql`, and the table prefix (`xaliredeem_`). |
 
@@ -151,7 +151,7 @@ A voucher's file name is its name: lower case letters, digits, `_` and `-`. `lis
 
 ### The menu
 
-`plugins/XaliMenu/menus/redeem.conf` is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
+XaliRedeem keeps its menu in its own folder, `plugins/XaliRedeem/menus/vouchers.conf`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xaliredeem`, so it is the menu `xaliredeem:vouchers`. It is written again at every start where it differs (an update of the plugin reaches it), so **a change made in that folder is lost**; XaliMenu's web editor shows it as *kept by a plugin* and does not save it. This needs XaliMenu 0.8.0 or newer. To change it, copy the file to `plugins/XaliMenu/menus` under a name of your own and set `menu.name` to that name (`/xmenu reload` reads it). An earlier XaliRedeem wrote `redeem.conf` into XaliMenu's folder: it is no longer used, the log says so at the start, and `menu.name: redeem` in an old config still opens it until you set `xaliredeem:vouchers` and delete it. The menu is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
 can use them:
 
 | What | Name | Does |
@@ -242,7 +242,7 @@ Everything is in `redeem/paper` (`mc.xalitoria.redeem.paper`), so there is no `c
 | `data/config`, `data/model` | `MainConfig`, `MessageConfig` and the model classes. |
 | `command`, `listener` | `RedeemCommand` (Brigadier) and `PlayerListener`. |
 | `external` | `MenuHook` (the only class that touches XaliMenu's API), `RedeemExpansion` and `Placeholders` (PlaceholderAPI). |
-| `resources` | `vouchers/example.yml` and `menu/redeem.conf`, the files written on the first start. |
+| `resources` | `vouchers/example.yml`, written on the first start, and `menu/vouchers.conf`, the menu written at every start. |
 
 ### Testing
 

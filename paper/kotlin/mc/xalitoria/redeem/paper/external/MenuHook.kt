@@ -10,9 +10,7 @@ import net.xalitoria.menu.XaliMenuApi
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
-import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
-import kotlin.io.path.writeText
 
 /**
  * XaliMenu's side of this plugin. It is only made when `menu.enabled` is on and XaliMenu is installed, because it loads XaliMenu's
@@ -30,26 +28,44 @@ class MenuHook(private val plugin: XaliRedeem) {
         api.registerItemSource(plugin, PendingItemSource(plugin))
     }
 
-    /** Whether the menu exists, which it doesn't until XaliMenu has read its folder. */
-    fun hasMenu(): Boolean = plugin.config.data.menu.name in api.menus
+    /** The folder this plugin keeps its menu in, which XaliMenu reads as the namespace `xaliredeem`. */
+    val menuFolder: java.nio.file.Path get() = plugin.dataPath.resolve("menus")
+
+    /** Has XaliMenu read [menuFolder] (the menu is `xaliredeem:vouchers`). Returns the namespace in effect. */
+    fun registerMenus(): String = api.registerMenuFolder(plugin, menuFolder.toFile())
+
+    /**
+     * The id of the menu the config names: an id that is loaded as it is written (a menu of the server's own, or `xaliredeem:vouchers`), else this
+     * plugin's own menu of that name, which is also what the id comes to when another place wanted the namespace and every id is a folder's path.
+     */
+    private fun idOf(name: String): String? = if (name in api.menus) name else api.menuId(plugin, ShippedMenus.current(name))
+
+    /** Whether the menu exists, which it doesn't until XaliMenu has read its folders. */
+    fun hasMenu(): Boolean = idOf(plugin.config.data.menu.name) != null
 
     /** Opens the menu for [player] on their next tick; false if there is no such menu. */
     fun open(player: Player): Boolean {
-        if (!hasMenu()) return false
-        api.open(player, plugin.config.data.menu.name)
+        val id = idOf(plugin.config.data.menu.name) ?: return false
+        api.open(player, id)
         return true
     }
 
-    /** Writes the menu into XaliMenu's folder where it is missing; false if XaliMenu keeps no folder to write into. */
-    fun writeMenu(): Boolean {
-        val directory = plugin.server.pluginManager.getPlugin("XaliMenu")?.dataPath?.resolve("menus") ?: return false
-        val file = directory.resolve("${plugin.config.data.menu.name}.conf")
-        if (file.exists()) return true
-        val text = MenuHook::class.java.getResourceAsStream("/menu/redeem.conf")?.use { String(it.readAllBytes(), Charsets.UTF_8) } ?: return false
-        directory.createDirectories()
-        file.writeText(text)
-        return true
+    /** Writes the menu into [menuFolder], where it differs from what is there. Returns the names written. */
+    fun writeMenus(): List<String> = ShippedMenus.write(
+        menuFolder,
+        ShippedMenus.NAMES.associateWith { name ->
+            MenuHook::class.java.getResourceAsStream("/menu/$name.conf")?.use { String(it.readAllBytes(), Charsets.UTF_8) } ?: error("the menu $name is not in the jar")
+        },
+    )
+
+    /** The files an earlier version wrote into XaliMenu's own menus folder, which are not used any more (see [ShippedMenus.leftovers]). */
+    fun leftovers(): List<ShippedMenus.Leftover> {
+        val dir = plugin.server.pluginManager.getPlugin("XaliMenu")?.dataPath?.resolve("menus") ?: return []
+        return ShippedMenus.leftovers(dir)
     }
+
+    /** What the config names for the shipped menu [menu]: the id or name it opens. */
+    fun configured(): String = plugin.config.data.menu.name
 
     /** The vouchers and pending dynamic rewards [MenuContext.player] can see, one element each. */
     private class VoucherCatalog(private val plugin: XaliRedeem) : Catalog {

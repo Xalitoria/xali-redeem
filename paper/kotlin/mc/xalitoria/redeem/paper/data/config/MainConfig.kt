@@ -27,11 +27,11 @@ data class MainConfig(
     data class Menu(
         @YamlComment("Use XaliMenu for the voucher menu. Turning this on while the server runs needs /xmenu reload to read the menu.")
         val enabled: Boolean = true,
-        @YamlComment("The name of the menu in XaliMenu: plugins/XaliMenu/menus/<name>.conf.")
-        val name: String = "redeem",
+        @YamlComment("The menu /redeem opens: an id such as xaliredeem:vouchers, or the name of a menu of your own in plugins/XaliMenu/menus.")
+        val name: String = "xaliredeem:vouchers",
         @YamlComment(
-            "Writes that file when it is missing, so it can be edited there. It lists the vouchers a page at a time; its item is the",
-            "template of each voucher, which reads the voucher's text from the %xredeem_...% placeholders.",
+            "Keeps the shipped menu in plugins/XaliRedeem/menus up to date (XaliMenu reads it as xaliredeem:vouchers); it is written again at every start. To change it,",
+            "copy it to plugins/XaliMenu/menus under a name of your own and set the name above. It lists the vouchers a page at a time; its item is the template of each voucher.",
         )
         @SerialName("write-menu")
         val writeMenu: Boolean = true,
@@ -39,8 +39,8 @@ data class MainConfig(
 
     fun validate() {
         require(perPage >= 1) { "per-page must be at least 1" }
-        require(menu.name.isNotBlank() && menu.name.none { it.isWhitespace() || it == '/' || it == '\\' }) {
-            "menu.name must be a menu's file name without spaces or slashes"
+        require(menu.name.isNotBlank() && menu.name.none { it.isWhitespace() }) {
+            "menu.name must be a menu's id or name, without spaces"
         }
     }
 }

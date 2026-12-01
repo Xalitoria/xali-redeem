@@ -159,7 +159,24 @@ class XaliRedeem : JavaPlugin() {
         try {
             val hook = MenuHook(this)
             menu = hook
-            if (settings.writeMenu && hook.writeMenu()) logger.info("The voucher menu is plugins/XaliMenu/menus/${settings.name}.conf; /xmenu reload reads it if XaliMenu has already started")
+            if (settings.writeMenu) {
+                val written = hook.writeMenus()
+                if (written.isNotEmpty()) logger.info("Wrote the menus ${written.joinToString()} into plugins/XaliRedeem/menus")
+            }
+            val namespace = hook.registerMenus()
+            for (left in hook.leftovers()) {
+                val file = "plugins/XaliMenu/menus/${left.file}.conf"
+                val shipped = "$namespace:${left.menu}"
+                logger.warning(
+                    if (hook.configured() == left.file) {
+                        "$file was written by an earlier XaliRedeem, and menu.name in the config still names it, so it is what opens. Set menu.name to \"$shipped\" and delete the file to use the menu XaliRedeem keeps up to date" +
+                            if (left.oldDefault) " (it is an old default that XaliMenu cannot draw: layout and legend became matrix)." else "."
+                    } else {
+                        "$file was written by an earlier XaliRedeem and is not used any more: the menu opened is $shipped. " +
+                            if (left.oldDefault) "It is an old default that XaliMenu cannot draw (layout and legend became matrix): delete it." else "Delete it, or keep it as your own menu and set menu.name to \"${left.file}\"."
+                    },
+                )
+            }
         } catch (e: Exception) {
             logger.fail("Failed to connect to XaliMenu; /redeem lists the vouchers in chat instead", e)
         }

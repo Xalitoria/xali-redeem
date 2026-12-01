@@ -20,13 +20,14 @@ class ConfigFile {
         assertEquals(DatabaseType.SQLITE, config.database.databaseType)
         assertEquals("xaliredeem_", config.database.tablePrefix)
         assertTrue(config.menu.enabled)
-        assertEquals("redeem", config.menu.name)
+        assertEquals("xaliredeem:vouchers", config.menu.name)
     }
 
     @Test
-    fun `a menu name that is not a file name is refused`() {
+    fun `a menu name that is blank or has a space is refused, and an id is fine`() {
         assertFailsWith<IllegalArgumentException> { MainConfig(menu = MainConfig.Menu(name = "a b")).validate() }
-        assertFailsWith<IllegalArgumentException> { MainConfig(menu = MainConfig.Menu(name = "../x")).validate() }
+        assertFailsWith<IllegalArgumentException> { MainConfig(menu = MainConfig.Menu(name = " ")).validate() }
+        MainConfig(menu = MainConfig.Menu(name = "xaliredeem:vouchers")).validate()
         assertFailsWith<IllegalArgumentException> { MainConfig(perPage = 0).validate() }
     }
 
