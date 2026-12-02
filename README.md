@@ -77,6 +77,10 @@ stay. Delete a menu of your own that names an action of XaliRedeem too, or XaliM
 | `plugins/XaliRedeem/xaliredeem.db` | The data, with `database.type: sqlite`. |
 | `plugins/XaliRedeem/menus/vouchers.conf` | The menu `xaliredeem:vouchers`, written when missing (`menu.write-menu`) and never changed after. |
 
+A YAML file the plugin writes (the configuration, the language) is written with its defaults when it is missing and
+**never rewritten after**, so your comments and layout stay. A setting or message that a later version adds takes its default
+until you add it yourself; to get a fresh file with everything in it, rename yours and reload.
+
 `/redeem admin reload` reads the configuration, the language and the vouchers again. A voucher that is wrong is left out and the
 console says why; the others load. In a voucher file a misspelled key is an error, not ignored.
 
@@ -151,7 +155,7 @@ A voucher's file name is its name: lower case letters, digits, `_` and `-`. `lis
 
 ### The menu
 
-XaliRedeem keeps its menu in its own folder, `plugins/XaliRedeem/menus/vouchers.conf`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xaliredeem`, so it is the menu `xaliredeem:vouchers`. It is written only when the file is missing (`menu.write-menu`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/redeem admin menus reset` puts the shipped version back, replacing your changes, and has XaliMenu read it. XaliMenu's web editor shows it as *kept by a plugin* and does not save it, so edit the file itself. This needs XaliMenu 0.8.0 or newer. An earlier XaliRedeem wrote `redeem.conf` into XaliMenu's folder: it is no longer used, the log says so at the start, and `menu.name: redeem` in an old config still opens it until you set `xaliredeem:vouchers` and delete it. The menu is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
+XaliRedeem keeps its menu in its own folder, `plugins/XaliRedeem/menus/vouchers.conf`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xaliredeem`, so it is the menu `xaliredeem:vouchers`. It is written only when the file is missing (`menu.write-menu`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/redeem admin menus reset` puts the shipped version back, replacing your changes, and has XaliMenu read it. XaliMenu's web editor (0.10.0 or newer) edits and saves it too, keeping the comment at the head of the file. This needs XaliMenu 0.8.0 or newer. An earlier XaliRedeem wrote `redeem.conf` into XaliMenu's folder: it is no longer used, the log says so at the start, and `menu.name: redeem` in an old config still opens it until you set `xaliredeem:vouchers` and delete it. The menu is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
 can use them:
 
 | What | Name | Does |
