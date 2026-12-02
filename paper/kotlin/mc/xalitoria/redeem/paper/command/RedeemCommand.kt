@@ -294,14 +294,14 @@ class RedeemCommand(private val plugin: XaliRedeem) {
             return
         }
         val written = hook.resetMenus(menu)
-        if (written.isEmpty()) {
-            sender info msg.admin.menusCurrent
-            return
-        }
-        // Registering the folder again is what has XaliMenu read it, which it does on the global thread.
+        // Registering the folder again is what has XaliMenu read it, which it does on the global thread. With nothing written
+        // too: what XaliMenu has loaded may be older than the files.
         plugin.runTask {
             hook.registerMenus()
-            sender.runOwned(plugin) { sender pass msg.admin.menusReset(written.joinToString()) }
+            sender.runOwned(plugin) {
+                if (written.isEmpty()) sender info msg.admin.menusCurrent
+                else sender pass msg.admin.menusReset(written.joinToString())
+            }
         }
     }
 

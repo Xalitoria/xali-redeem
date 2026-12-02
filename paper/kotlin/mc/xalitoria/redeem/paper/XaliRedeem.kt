@@ -1,5 +1,6 @@
 package mc.xalitoria.redeem.paper
 
+import com.xalitoria.util.bukkit.runTask
 import com.xalitoria.util.bukkit.coroutineScope
 import com.xalitoria.util.bukkit.register
 import com.xalitoria.util.config.YamlFile
@@ -151,7 +152,19 @@ class XaliRedeem : JavaPlugin() {
             if (menu != null) logger.info("menu.enabled is off: /redeem lists the vouchers in chat. XaliMenu keeps the menu until the server restarts.")
             return
         }
-        if (menu != null) return
+        menu?.let { connected ->
+            // A reload: what is missing is written again, and XaliMenu told to read it.
+            if (settings.writeMenu) try {
+                val written = connected.writeMenus()
+                if (written.isNotEmpty()) {
+                    logger.info("Wrote the missing menus ${written.joinToString()} into plugins/XaliRedeem/menus")
+                    runTask { connected.registerMenus() }
+                }
+            } catch (e: Exception) {
+                logger.severe("Could not write the missing menus: ${e.message}")
+            }
+            return
+        }
         if (!server.pluginManager.isPluginEnabled("XaliMenu")) {
             logger.info("menu.enabled is on, but XaliMenu is not installed: /redeem lists the vouchers in chat instead")
             return
