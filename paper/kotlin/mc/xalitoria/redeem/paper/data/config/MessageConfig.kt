@@ -53,6 +53,7 @@ data class MessageConfig(
             &d/{0} &radmin pending <player> &7- list a player's stored pending rewards
             &d/{0} &radmin reset <player> <voucher> &7- start a player's cooldown and limit of a voucher again
             &d/{0} &radmin open <player> &7- open the menu for a player
+            &d/{0} &radmin menus reset [menu] &7- put the shipped menu back, replacing your changes
             &d/{0} &radmin reload|debug
         """.trimIndent(),
         private val reload: String = "Configuration reloaded: {0} vouchers.",
@@ -164,6 +165,12 @@ data class MessageConfig(
 
     @Serializable
     data class Admin(
+        @SerialName("menus-reset")
+        private val menusReset: String = "Reset to the shipped version: {0}.",
+        @SerialName("menus-current")
+        val menusCurrent: String = "Nothing to reset: that is already the shipped version.",
+        @SerialName("menus-unknown")
+        private val menusUnknown: String = "There is no menu {0}. The menus: {1}.",
         private val given: String = "&aGave {0} {1} x {2}&a; they hold {3}.",
         private val taken: String = "&aTook {1} x {2}&a from {0}; they hold {3}.",
         @SerialName("none-to-take")
@@ -193,6 +200,8 @@ data class MessageConfig(
         @SerialName("ago")
         private val ago: String = "{0} ago",
     ) {
+        fun menusReset(menus: String): String = menusReset.formatArgs(menus)
+        fun menusUnknown(name: String, menus: String): String = menusUnknown.formatArgs(name, menus)
         fun given(player: String, amount: Int, voucher: String, held: Int): String = given.formatArgs(player, amount, voucher, held)
         fun taken(player: String, amount: Int, voucher: String, held: Int): String = taken.formatArgs(player, amount, voucher, held)
         fun noneToTake(player: String, voucher: String): String = noneToTake.formatArgs(player, voucher)

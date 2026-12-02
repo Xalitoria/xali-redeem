@@ -75,7 +75,7 @@ stay. Delete a menu of your own that names an action of XaliRedeem too, or XaliM
 | `plugins/XaliRedeem/language/<language>.yml` | Every message, written with the defaults on the first start. |
 | `plugins/XaliRedeem/vouchers/<name>.yml` | One voucher each. |
 | `plugins/XaliRedeem/xaliredeem.db` | The data, with `database.type: sqlite`. |
-| `plugins/XaliRedeem/menus/vouchers.conf` | The menu `xaliredeem:vouchers`, written again at every start (`menu.write-menu`). |
+| `plugins/XaliRedeem/menus/vouchers.conf` | The menu `xaliredeem:vouchers`, written when missing (`menu.write-menu`) and never changed after. |
 
 `/redeem admin reload` reads the configuration, the language and the vouchers again. A voucher that is wrong is left out and the
 console says why; the others load. In a voucher file a misspelled key is an error, not ignored.
@@ -88,7 +88,7 @@ console says why; the others load. In a voucher file a misspelled key is an erro
 | `language` | `en-us` | The file in `language/` that messages are read from. |
 | `menu.enabled` | `true` | Use XaliMenu for the menu. Without XaliMenu the console says so once and the chat list is used. Turning it on while the server runs needs `/xmenu reload` to read the menu file. |
 | `menu.name` | `xaliredeem:vouchers` | The menu `/redeem` opens: an id, or the name of a menu of your own in `plugins/XaliMenu/menus`. |
-| `menu.write-menu` | `true` | Keep the shipped menu in `plugins/XaliRedeem/menus` up to date: it is written again at every start, so a change made there is lost. |
+| `menu.write-menu` | `true` | Write the shipped menu when it is missing from `plugins/XaliRedeem/menus`, at start and reload. A file that is there is never changed. |
 | `per-page` | `8` | Lines per page of `/redeem list`. |
 | `database.*` | SQLite | `sqlite`, `mariadb` or `mysql`, and the table prefix (`xaliredeem_`). |
 
@@ -151,7 +151,7 @@ A voucher's file name is its name: lower case letters, digits, `_` and `-`. `lis
 
 ### The menu
 
-XaliRedeem keeps its menu in its own folder, `plugins/XaliRedeem/menus/vouchers.conf`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xaliredeem`, so it is the menu `xaliredeem:vouchers`. It is written again at every start where it differs (an update of the plugin reaches it), so **a change made in that folder is lost**; XaliMenu's web editor shows it as *kept by a plugin* and does not save it. This needs XaliMenu 0.8.0 or newer. To change it, copy the file to `plugins/XaliMenu/menus` under a name of your own and set `menu.name` to that name (`/xmenu reload` reads it). An earlier XaliRedeem wrote `redeem.conf` into XaliMenu's folder: it is no longer used, the log says so at the start, and `menu.name: redeem` in an old config still opens it until you set `xaliredeem:vouchers` and delete it. The menu is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
+XaliRedeem keeps its menu in its own folder, `plugins/XaliRedeem/menus/vouchers.conf`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xaliredeem`, so it is the menu `xaliredeem:vouchers`. It is written only when the file is missing (`menu.write-menu`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/redeem admin menus reset` puts the shipped version back, replacing your changes, and has XaliMenu read it. XaliMenu's web editor shows it as *kept by a plugin* and does not save it, so edit the file itself. This needs XaliMenu 0.8.0 or newer. An earlier XaliRedeem wrote `redeem.conf` into XaliMenu's folder: it is no longer used, the log says so at the start, and `menu.name: redeem` in an old config still opens it until you set `xaliredeem:vouchers` and delete it. The menu is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
 can use them:
 
 | What | Name | Does |
@@ -183,6 +183,7 @@ not need `commands` (`register = false`): `/redeem` opens it.
 | `/redeem admin pending <player>` | `xaliredeem.admin` | Lists a player's stored dynamic pending rewards (from other plugins such as XaliCrates). |
 | `/redeem admin reset <player> <voucher>` | `xaliredeem.admin` | Starts the cooldown and limit of that voucher again. |
 | `/redeem admin open <player>` | `xaliredeem.admin` | Opens the menu for a player (a console can use it from an NPC or a crate). |
+| `/redeem admin menus reset [menu]` | `xaliredeem.admin` | Put the shipped menu back over your changes. |
 | `/redeem admin reload`, `debug` | `xaliredeem.admin` | Reload the files; toggle the debug log. |
 
 Everyone has `xaliredeem.use` unless a permission plugin takes it away; operators have `xaliredeem.admin`. Who may redeem a
@@ -242,7 +243,7 @@ Everything is in `redeem/paper` (`mc.xalitoria.redeem.paper`), so there is no `c
 | `data/config`, `data/model` | `MainConfig`, `MessageConfig` and the model classes. |
 | `command`, `listener` | `RedeemCommand` (Brigadier) and `PlayerListener`. |
 | `external` | `MenuHook` (the only class that touches XaliMenu's API), `RedeemExpansion` and `Placeholders` (PlaceholderAPI). |
-| `resources` | `vouchers/example.yml`, written on the first start, and `menu/vouchers.conf`, the menu written at every start. |
+| `resources` | `vouchers/example.yml`, written on the first start, and `menu/vouchers.conf`, the menu written when it is missing. |
 
 ### Testing
 

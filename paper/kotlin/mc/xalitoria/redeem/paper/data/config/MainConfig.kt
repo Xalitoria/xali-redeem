@@ -30,8 +30,8 @@ data class MainConfig(
         @YamlComment("The menu /redeem opens: an id such as xaliredeem:vouchers, or the name of a menu of your own in plugins/XaliMenu/menus.")
         val name: String = "xaliredeem:vouchers",
         @YamlComment(
-            "Keeps the shipped menu in plugins/XaliRedeem/menus up to date (XaliMenu reads it as xaliredeem:vouchers); it is written again at every start. To change it,",
-            "copy it to plugins/XaliMenu/menus under a name of your own and set the name above. It lists the vouchers a page at a time; its item is the template of each voucher.",
+            "Writes the shipped menu when it is missing from plugins/XaliRedeem/menus (XaliMenu reads it as xaliredeem:vouchers). A file that is there is never changed:",
+            "edit it and run /xmenu reload. /xaliredeem admin menus reset puts the shipped one back. It lists the vouchers a page at a time; its item is the template of each voucher.",
         )
         @SerialName("write-menu")
         val writeMenu: Boolean = true,

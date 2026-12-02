@@ -21,13 +21,26 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun theMenusAreWrittenIntoThePluginsOwnFolderAndAgainWhenTheyChange() {
+    fun aMissingMenuIsWrittenAndOneThatIsThereIsLeftAlone() {
         val first = mapOf("a" to "title = \"A\"\n", "b" to "title = \"B\"\n")
         assertEquals(listOf("a", "b"), ShippedMenus.write(own, first))
         assertEquals(emptyList(), shared.toFile().list()!!.toList(), "nothing goes into the server's menus folder")
-        assertEquals(emptyList(), ShippedMenus.write(own, first), "a menu that is the same is left alone")
-        assertEquals(listOf("b"), ShippedMenus.write(own, mapOf("a" to "title = \"A\"\n", "b" to "title = \"B2\"\n")), "an update of the plugin replaces what the earlier one wrote")
-        assertEquals("title = \"B2\"\n", own.resolve("b.conf").readText())
+        own.resolve("a.conf").writeText("title = \"mine\"\n")
+        val updated = mapOf("a" to "title = \"A2\"\n", "b" to "title = \"B2\"\n")
+        assertEquals(emptyList(), ShippedMenus.write(own, updated), "neither an edit nor an update of the plugin replaces a file that is there")
+        assertEquals("title = \"mine\"\n", own.resolve("a.conf").readText())
+        assertEquals("title = \"B\"\n", own.resolve("b.conf").readText())
+        own.resolve("b.conf").toFile().delete()
+        assertEquals(listOf("b"), ShippedMenus.write(own, updated), "a menu that was deleted is written again")
+    }
+
+    @Test
+    fun aResetWritesTheShippedMenuOverWhatDiffers() {
+        val shipped = mapOf("a" to "title = \"A\"\n", "b" to "title = \"B\"\n")
+        ShippedMenus.write(own, shipped)
+        own.resolve("a.conf").writeText("title = \"mine\"\n")
+        assertEquals(listOf("a"), ShippedMenus.write(own, shipped, replace = true))
+        assertEquals("title = \"A\"\n", own.resolve("a.conf").readText())
     }
 
     @Test

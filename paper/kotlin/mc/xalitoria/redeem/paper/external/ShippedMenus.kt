@@ -26,15 +26,15 @@ object ShippedMenus {
     fun current(name: String): String = name.removePrefix("$NAMESPACE:").let { EARLIER[it] ?: it }
 
     /**
-     * Writes each of [menus] (a menu's name and its text) as `<name>.conf` into [folder], where the file is missing or differs: the folder is the
-     * plugin's, so an update of the plugin replaces what an earlier one wrote. Returns the names written.
+     * Writes each of [menus] (a menu's name and its text) as `<name>.conf` into [folder] where there is no such file. A file that is there is the
+     * admin's and is left as it is, unless [replace] (the admin asked for a reset): then it is written again where it differs. Returns the names written.
      */
-    fun write(folder: Path, menus: Map<String, String>): List<String> {
+    fun write(folder: Path, menus: Map<String, String>, replace: Boolean = false): List<String> {
         folder.createDirectories()
         val written = ArrayList<String>()
         for ([name, text] in menus) {
             val file = folder.resolve("$name.conf")
-            if (file.exists() && file.readText(Charsets.UTF_8) == text) continue
+            if (file.exists() && (!replace || file.readText(Charsets.UTF_8) == text)) continue
             file.writeText(text, Charsets.UTF_8)
             written.add(name)
         }

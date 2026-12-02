@@ -50,13 +50,16 @@ class MenuHook(private val plugin: XaliRedeem) {
         return true
     }
 
-    /** Writes the menu into [menuFolder], where it differs from what is there. Returns the names written. */
-    fun writeMenus(): List<String> = ShippedMenus.write(
-        menuFolder,
-        ShippedMenus.NAMES.associateWith { name ->
-            MenuHook::class.java.getResourceAsStream("/menu/$name.conf")?.use { String(it.readAllBytes(), Charsets.UTF_8) } ?: error("the menu $name is not in the jar")
-        },
-    )
+    /** Writes the menus [menuFolder] does not have; a file that is there is left as the admin has it. Returns the names written. */
+    fun writeMenus(): List<String> = ShippedMenus.write(menuFolder, shippedMenus())
+
+    /** Puts the shipped menu [name], or every one, back into [menuFolder] over what is there. Returns the names that differed and were written. */
+    fun resetMenus(name: String? = null): List<String> = ShippedMenus.write(menuFolder, shippedMenus().filterKeys { name == null || it == name }, replace = true)
+
+    /** The menus as the jar has them, by name. */
+    private fun shippedMenus(): Map<String, String> = ShippedMenus.NAMES.associateWith { name ->
+        MenuHook::class.java.getResourceAsStream("/menu/$name.conf")?.use { String(it.readAllBytes(), Charsets.UTF_8) } ?: error("the menu $name is not in the jar")
+    }
 
     /** The files an earlier version wrote into XaliMenu's own menus folder, which are not used any more (see [ShippedMenus.leftovers]). */
     fun leftovers(): List<ShippedMenus.Leftover> {

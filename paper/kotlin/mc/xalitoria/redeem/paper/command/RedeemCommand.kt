@@ -6,25 +6,31 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.xalitoria.util.bukkit.runOwned
+import com.xalitoria.util.bukkit.runTask
+import com.xalitoria.util.bukkit.suggestMatching
 import com.xalitoria.util.bukkit.visiblePlayerNames
 import com.xalitoria.util.message.fail
+import com.xalitoria.util.message.info
+import com.xalitoria.util.message.pass
 import com.xalitoria.util.message.send
 import com.xalitoria.util.message.toComponent
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
+import java.util.UUID
+import kotlin.math.max
 import kotlinx.coroutines.launch
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.XaliRedeem.Companion.debug
 import mc.xalitoria.redeem.paper.data.constants.Permissions
 import mc.xalitoria.redeem.paper.data.db.repository.HoldingRepository
 import mc.xalitoria.redeem.paper.data.db.repository.PendingRewardRepository
+import mc.xalitoria.redeem.paper.external.ShippedMenus
 import mc.xalitoria.redeem.paper.voucher.Voucher
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
-import java.util.UUID
-import kotlin.math.max
 
 /**
  * `/xaliredeem`, also `/redeem`: what a player does with their vouchers, and the admin commands. Everything that reads the
@@ -89,6 +95,13 @@ class RedeemCommand(private val plugin: XaliRedeem) {
         .then(Commands.literal("open")
             .then(playerArgument().executes { run(it) { sender -> openFor(sender, it.getArgument("player", String::class.java)) } })
         )
+        .then(Commands.literal("menus").then(Commands.literal("reset")
+            .executes { run(it) { sender -> resetMenus(sender, null) } }
+            .then(Commands.argument("menu", StringArgumentType.word())
+                .suggests { _, builder -> builder.suggestMatching(ShippedMenus.NAMES) }
+                .executes { run(it) { sender -> resetMenus(sender, it.getArgument("menu", String::class.java)) } }
+            )
+        ))
         .then(Commands.literal("reload").executes { run(it) { sender -> reload(sender) } })
         .then(Commands.literal("debug").executes {
             run(it) { sender -> sender send msg.commands.debug.get(plugin.toggleDebug()) }
@@ -270,6 +283,26 @@ class RedeemCommand(private val plugin: XaliRedeem) {
         val player = plugin.server.getPlayerExact(name) ?: return run { sender fail msg.admin.notOnline(name) }
         openMenu(player, listInstead = true)
         sender send msg.admin.opened(player.name)
+    }
+
+    /** Puts the shipped menu [name], or every one, back over what is in the plugin's folder, and has XaliMenu read the menus again. */
+    private fun resetMenus(sender: CommandSender, name: String?) {
+        val hook = plugin.menu ?: return run { sender fail msg.commands.menuOff }
+        val menu = name?.let { ShippedMenus.current(it.lowercase()) }
+        if (menu != null && menu !in ShippedMenus.NAMES) {
+            sender fail msg.admin.menusUnknown(name, ShippedMenus.NAMES.joinToString())
+            return
+        }
+        val written = hook.resetMenus(menu)
+        if (written.isEmpty()) {
+            sender info msg.admin.menusCurrent
+            return
+        }
+        // Registering the folder again is what has XaliMenu read it, which it does on the global thread.
+        plugin.runTask {
+            hook.registerMenus()
+            sender.runOwned(plugin) { sender pass msg.admin.menusReset(written.joinToString()) }
+        }
     }
 
     private fun reload(sender: CommandSender) {

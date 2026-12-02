@@ -161,7 +161,7 @@ class XaliRedeem : JavaPlugin() {
             menu = hook
             if (settings.writeMenu) {
                 val written = hook.writeMenus()
-                if (written.isNotEmpty()) logger.info("Wrote the menus ${written.joinToString()} into plugins/XaliRedeem/menus")
+                if (written.isNotEmpty()) logger.info("Wrote the missing menus ${written.joinToString()} into plugins/XaliRedeem/menus")
             }
             val namespace = hook.registerMenus()
             for (left in hook.leftovers()) {
@@ -169,7 +169,7 @@ class XaliRedeem : JavaPlugin() {
                 val shipped = "$namespace:${left.menu}"
                 logger.warning(
                     if (hook.configured() == left.file) {
-                        "$file was written by an earlier XaliRedeem, and menu.name in the config still names it, so it is what opens. Set menu.name to \"$shipped\" and delete the file to use the menu XaliRedeem keeps up to date" +
+                        "$file was written by an earlier XaliRedeem, and menu.name in the config still names it, so it is what opens. Set menu.name to \"$shipped\" and delete the file to use the menu XaliRedeem ships" +
                             if (left.oldDefault) " (it is an old default that XaliMenu cannot draw: layout and legend became matrix)." else "."
                     } else {
                         "$file was written by an earlier XaliRedeem and is not used any more: the menu opened is $shipped. " +
