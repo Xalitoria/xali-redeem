@@ -53,7 +53,7 @@ class MenuHook(private val plugin: XaliRedeem) {
     /** Writes the menus [menuFolder] does not have; a file that is there is left as the admin has it. Returns the names written. */
     fun writeMenus(): List<String> = ShippedMenus.write(menuFolder, shippedMenus())
 
-    /** Puts the shipped menu [name], or every one, back into [menuFolder] over what is there. Returns the names that differed and were written. */
+    /** Puts the shipped menu [name], or every one, back into [menuFolder]; a file it replaces is kept as `<name>.conf.bak`. Returns the names that differed and were written. */
     fun resetMenus(name: String? = null): List<String> = ShippedMenus.write(menuFolder, shippedMenus().filterKeys { name == null || it == name }, replace = true)
 
     /** The menus as the jar has them, by name. */

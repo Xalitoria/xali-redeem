@@ -35,12 +35,19 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun aResetWritesTheShippedMenuOverWhatDiffers() {
+    fun aResetWritesTheShippedMenuAndKeepsWhatWasThereAsABackup() {
         val shipped = mapOf("a" to "title = \"A\"\n", "b" to "title = \"B\"\n")
         ShippedMenus.write(own, shipped)
         own.resolve("a.conf").writeText("title = \"mine\"\n")
         assertEquals(listOf("a"), ShippedMenus.write(own, shipped, replace = true))
         assertEquals("title = \"A\"\n", own.resolve("a.conf").readText())
+        assertEquals("title = \"mine\"\n", own.resolve("a.conf.bak").readText())
+        assertEquals(setOf("a.conf", "a.conf.bak", "b.conf"), own.toFile().list()!!.toSet(), "a menu that is the shipped one is not touched")
+        assertEquals(emptyList(), ShippedMenus.write(own, shipped, replace = true))
+        assertEquals("title = \"mine\"\n", own.resolve("a.conf.bak").readText(), "a reset that changes nothing keeps the backup")
+        own.resolve("a.conf").writeText("title = \"later\"\n")
+        ShippedMenus.write(own, shipped, replace = true)
+        assertEquals("title = \"later\"\n", own.resolve("a.conf.bak").readText())
     }
 
     @Test

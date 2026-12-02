@@ -53,7 +53,7 @@ data class MessageConfig(
             &d/{0} &radmin pending <player> &7- list a player's stored pending rewards
             &d/{0} &radmin reset <player> <voucher> &7- start a player's cooldown and limit of a voucher again
             &d/{0} &radmin open <player> &7- open the menu for a player
-            &d/{0} &radmin menus reset [menu] &7- put the shipped menu back, replacing your changes
+            &d/{0} &radmin menus reset [menu] &7- put the shipped menu back, keeping yours as .conf.bak
             &d/{0} &radmin reload|debug
         """.trimIndent(),
         private val reload: String = "Configuration reloaded: {0} vouchers.",
@@ -166,7 +166,7 @@ data class MessageConfig(
     @Serializable
     data class Admin(
         @SerialName("menus-reset")
-        private val menusReset: String = "Reset to the shipped version: {0}.",
+        private val menusReset: String = "Reset to the shipped version: {0}. A file that was there is kept beside it as .conf.bak.",
         @SerialName("menus-current")
         val menusCurrent: String = "Nothing to reset: that is already the shipped version.",
         @SerialName("menus-unknown")
