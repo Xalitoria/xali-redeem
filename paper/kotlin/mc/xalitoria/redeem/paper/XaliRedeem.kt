@@ -4,6 +4,8 @@ import com.xalitoria.util.bukkit.runTask
 import com.xalitoria.util.bukkit.coroutineScope
 import com.xalitoria.util.bukkit.register
 import com.xalitoria.util.config.YamlFile
+import com.xalitoria.util.message.SafeFiller
+import com.xalitoria.util.message.localeOf
 import com.xalitoria.util.message.*
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,9 @@ class XaliRedeem : JavaPlugin() {
 
     lateinit var service: RedeemService
         private set
+
+    /** Fills the `{name}`s of the language file's messages, writing numbers and times the way its language does. */
+    val filler: SafeFiller get() = SafeFiller(localeOf(config.data.language), messageConfig.data.words)
 
     /** Whether PlaceholderAPI is installed, which rewards, conditions and the menu's text can use. */
     var hasPlaceholders = false
@@ -135,7 +140,7 @@ class XaliRedeem : JavaPlugin() {
         val directory = dataPath.resolve("vouchers")
         Vouchers.writeExample(directory)
         val loaded = Vouchers.load(directory, hasPlaceholders)
-        loaded.errors.forEach { logger fail messageConfig.data.commands.voucherError(it) }
+        loaded.errors.forEach { logger fail messageConfig.data.commands.voucherError(filler, it) }
         service.vouchers = loaded.vouchers
         if (loaded.vouchers.isEmpty()) logger.warning("There are no vouchers: add a file to plugins/${pluginMeta.name}/vouchers and run /${RedeemCommand.LABEL} admin reload")
         else debug("Vouchers: {0}", loaded.vouchers.keys.joinToString())

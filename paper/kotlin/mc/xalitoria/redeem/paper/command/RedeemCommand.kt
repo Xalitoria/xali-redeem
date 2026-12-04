@@ -10,6 +10,7 @@ import com.xalitoria.util.bukkit.runOwned
 import com.xalitoria.util.bukkit.runTask
 import com.xalitoria.util.bukkit.suggestMatching
 import com.xalitoria.util.bukkit.visiblePlayerNames
+import com.xalitoria.util.message.PageMeta
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.info
 import com.xalitoria.util.message.pass
@@ -18,7 +19,6 @@ import com.xalitoria.util.message.toComponent
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import java.util.UUID
-import kotlin.math.max
 import kotlinx.coroutines.launch
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.XaliRedeem.Companion.debug
@@ -47,7 +47,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
     fun builder(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal(label)
         .requires { it.sender.hasPermission(Permissions.USE) }
         .executes { run(it) { sender -> home(sender) } }
-        .then(Commands.literal("help").executes { run(it) { sender -> sender send msg.commands.help(label, sender.hasPermission(Permissions.ADMIN)) } })
+        .then(Commands.literal("help").executes { run(it) { sender -> sender send msg.commands.help(plugin.filler, label, sender.hasPermission(Permissions.ADMIN)) } })
         .then(Commands.literal("list")
             .executes { run(it) { sender -> withSelf(sender) { player -> list(player, 1) } } }
             .then(page().executes { run(it) { sender -> withSelf(sender) { player -> list(player, it.getArgument("page", Int::class.java)) } } })
@@ -70,7 +70,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
 
     private fun admin(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("admin")
         .requires { it.sender.hasPermission(Permissions.ADMIN) }
-        .executes { run(it) { sender -> sender send msg.commands.help(label, true) } }
+        .executes { run(it) { sender -> sender send msg.commands.help(plugin.filler, label, true) } }
         .then(Commands.literal("give")
             .then(playerArgument().then(voucherArgument()
                 .executes { run(it) { sender -> give(sender, it.getArgument("player", String::class.java), it.getArgument("voucher", String::class.java), 1) } }
@@ -167,7 +167,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
 
     /** The voucher [id], or tells [sender] there is none and returns null. */
     private fun voucher(sender: CommandSender, id: String): Voucher? =
-        service.vouchers[id.lowercase()] ?: run { sender send msg.redeem.unknownVoucher(id); null }
+        service.vouchers[id.lowercase()] ?: run { sender send msg.redeem.unknownVoucher(plugin.filler, id); null }
 
     // --- What a player does ---------------------------------------------------------------------------------
 
@@ -212,13 +212,12 @@ class RedeemCommand(private val plugin: XaliRedeem) {
                 add(Row(entry.voucher.id, entry.voucher.name, entry.holding.amount, service.describe(entry.status)))
             }
         }
-        val pages = max(1, (rows.size + perPage - 1) / perPage)
-        val shown = page.coerceIn(1, pages)
-        player send msg.list.header(shown, pages)
+        val meta = PageMeta.of(rows.size.toLong(), page, perPage)
+        player send msg.list.header(plugin.filler, meta, "$label list")
         if (rows.isEmpty()) player send msg.list.empty
-        for (row in rows.drop((shown - 1) * perPage).take(perPage)) {
+        for (row in rows.drop(meta.offset.toInt()).take(perPage)) {
             player.sendMessage(
-                msg.list.entry(row.name, row.amount, row.status).toComponent()
+                msg.list.entry(plugin.filler, row.name, row.amount, row.status).toComponent()
                     .clickEvent(ClickEvent.runCommand("/$label ${row.id}"))
                     .hoverEvent(HoverEvent.showText(msg.list.clickToRedeem.toComponent()))
             )
@@ -229,60 +228,60 @@ class RedeemCommand(private val plugin: XaliRedeem) {
 
     private fun give(sender: CommandSender, name: String, id: String, amount: Int) = async(sender) {
         val voucher = voucher(sender, id) ?: return@async
-        if (voucher.free) return@async sender send msg.admin.freeVoucher(voucher.name)
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(name)
+        if (voucher.free) return@async sender send msg.admin.freeVoucher(plugin.filler, voucher.name)
+        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
         val held = HoldingRepository.give(target.uuid, voucher.id, amount)
         debug("{0} gave {1} x {2} to {3}", sender.name, amount, voucher.id, target.name)
-        sender send msg.admin.given(target.name, amount, voucher.name, held)
-        plugin.server.getPlayer(target.uuid)?.let { it send msg.admin.received(amount, voucher.name) }
+        sender send msg.admin.given(plugin.filler, target.name, amount, voucher.name, held)
+        plugin.server.getPlayer(target.uuid)?.let { it send msg.admin.received(plugin.filler, amount, voucher.name) }
         service.refresh(target.uuid)
     }
 
     private fun take(sender: CommandSender, name: String, id: String, amount: Int) = async(sender) {
         val voucher = voucher(sender, id) ?: return@async
-        if (voucher.free) return@async sender send msg.admin.freeVoucher(voucher.name)
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(name)
+        if (voucher.free) return@async sender send msg.admin.freeVoucher(plugin.filler, voucher.name)
+        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
         val taken = HoldingRepository.take(target.uuid, voucher.id, amount)
-        if (taken == 0) return@async sender send msg.admin.noneToTake(target.name, voucher.name)
+        if (taken == 0) return@async sender send msg.admin.noneToTake(plugin.filler, target.name, voucher.name)
         debug("{0} took {1} x {2} from {3}", sender.name, taken, voucher.id, target.name)
-        sender send msg.admin.taken(target.name, taken, voucher.name, HoldingRepository.get(target.uuid, voucher.id).amount)
+        sender send msg.admin.taken(plugin.filler, target.name, taken, voucher.name, HoldingRepository.get(target.uuid, voucher.id).amount)
         service.refresh(target.uuid)
     }
 
     private fun balance(sender: CommandSender, name: String) = async(sender) {
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(name)
+        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
         val now = System.currentTimeMillis()
         val rows = HoldingRepository.of(target.uuid).filterValues { it.amount > 0 || it.redeemed > 0 }.toSortedMap()
-        sender send msg.admin.balanceHeader(target.name)
+        sender send msg.admin.balanceHeader(plugin.filler, target.name)
         if (rows.isEmpty()) sender send msg.admin.balanceEmpty
         for ([id, held] in rows) {
-            val last = if (held.last > 0) msg.admin.ago(msg.words.duration((now - held.last) / 1000)) else msg.admin.never
-            sender send msg.admin.balanceEntry(service.vouchers[id]?.id ?: id, held.amount, held.redeemed, last)
+            val last = if (held.last > 0) msg.admin.ago(plugin.filler, (now - held.last) / 1000) else msg.admin.never
+            sender send msg.admin.balanceEntry(plugin.filler, service.vouchers[id]?.id ?: id, held.amount, held.redeemed, last)
         }
     }
 
     private fun pending(sender: CommandSender, name: String) = async(sender) {
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(name)
+        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
         val records = PendingRewardRepository.listUnclaimed(target.uuid)
-        sender send msg.admin.pendingHeader(target.name)
+        sender send msg.admin.pendingHeader(plugin.filler, target.name)
         if (records.isEmpty()) sender send msg.admin.pendingEmpty
         for (record in records) {
-            sender send msg.admin.pendingEntry(record.id, record.title, record.itemBytes.size, record.source ?: "api")
+            sender send msg.admin.pendingEntry(plugin.filler, record.id, record.title, record.itemBytes.size, record.source ?: "api")
         }
     }
 
     private fun reset(sender: CommandSender, name: String, id: String) = async(sender) {
         val voucher = voucher(sender, id) ?: return@async
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(name)
-        if (!HoldingRepository.resetUsage(target.uuid, voucher.id)) return@async sender send msg.admin.nothingToReset(target.name, voucher.name)
-        sender send msg.admin.reset(target.name, voucher.name)
+        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
+        if (!HoldingRepository.resetUsage(target.uuid, voucher.id)) return@async sender send msg.admin.nothingToReset(plugin.filler, target.name, voucher.name)
+        sender send msg.admin.reset(plugin.filler, target.name, voucher.name)
         service.refresh(target.uuid)
     }
 
     private fun openFor(sender: CommandSender, name: String) {
-        val player = plugin.server.getPlayerExact(name) ?: return run { sender fail msg.admin.notOnline(name) }
+        val player = plugin.server.getPlayerExact(name) ?: return run { sender fail msg.admin.notOnline(plugin.filler, name) }
         openMenu(player, listInstead = true)
-        sender send msg.admin.opened(player.name)
+        sender send msg.admin.opened(plugin.filler, player.name)
     }
 
     /** Puts the shipped menu [name], or every one, back over what is in the plugin's folder, and has XaliMenu read the menus again. */
@@ -290,7 +289,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
         val hook = plugin.menu ?: return run { sender fail msg.commands.menuOff }
         val menu = name?.let { ShippedMenus.current(it.lowercase()) }
         if (menu != null && menu !in ShippedMenus.NAMES) {
-            sender fail msg.admin.menusUnknown(name, ShippedMenus.NAMES.joinToString())
+            sender fail msg.admin.menusUnknown(plugin.filler, name, ShippedMenus.NAMES.joinToString())
             return
         }
         val written = hook.resetMenus(menu)
@@ -300,17 +299,17 @@ class RedeemCommand(private val plugin: XaliRedeem) {
             hook.registerMenus()
             sender.runOwned(plugin) {
                 if (written.isEmpty()) sender info msg.admin.menusCurrent
-                else sender pass msg.admin.menusReset(written.joinToString())
+                else sender pass msg.admin.menusReset(plugin.filler, written.joinToString())
             }
         }
     }
 
     private fun reload(sender: CommandSender) {
         try {
-            sender send msg.commands.reload(plugin.reload())
+            sender send msg.commands.reload(plugin.filler, plugin.reload())
         } catch (e: Exception) {
             plugin.logger.fail("Failed to reload", e)
-            sender fail msg.commands.reloadFailed(e.message ?: e.javaClass.simpleName)
+            sender fail msg.commands.reloadFailed(plugin.filler, e.message ?: e.javaClass.simpleName)
         }
     }
 

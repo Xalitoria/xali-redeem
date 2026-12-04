@@ -84,6 +84,20 @@ until you add it yourself; to get a fresh file with everything in it, rename you
 `/redeem admin reload` reads the configuration, the language and the vouchers again. A voucher that is wrong is left out and the
 console says why; the others load. In a voucher file a misspelled key is an error, not ignored.
 
+### Messages
+
+A message names its values: `You redeemed {voucher}.` The comment above a message in the language file lists the names it takes, and a
+translation can use them in any order, more than once, or not at all. `{amount|number}` writes a number in the language's digits,
+`{time|duration}` a length of time in the words of `words`, and `{count|plural:reward,rewards}` picks a form, see "Filling a message" in
+the [util README](../util/README.md). The header of `/redeem list` also takes `{previous_page}`, `{current_page}`, `{next_page}`,
+`{last_page}`, `{per_page}`, `{elements}` and `{command}`, for page buttons
+(`<click:run_command:'/{command} {next_page}'>&a>></click>`). Names and text that players typed cannot add formatting or click actions of
+their own; the names of vouchers and rewards keep their colors.
+
+> [!IMPORTANT]
+> Up to 0.6 messages were filled by position (`{0}`, `{1}`). Such a placeholder now shows as written. Edit the language file, or
+> rename it and reload to get a fresh one.
+
 ### config.yml
 
 | Key | Default | Meaning |
@@ -267,6 +281,7 @@ What they cannot show (the plugin on a Folia server with XaliMenu, a player clic
 | `VoucherFiles` | Reading voucher files, the bundled example and misspelled keys. |
 | `HoldingStore` | The database rules: holding, giving, taking, cooldowns, limits, giving back, and redeems racing for the last voucher. |
 | `ConfigFile` | The defaults and wrong values of `config.yml`. |
+| `Messages` | The language file: values filled by name, durations in words, player text made harmless. |
 
 **Adding a condition**
 

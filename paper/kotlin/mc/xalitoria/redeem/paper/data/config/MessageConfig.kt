@@ -1,8 +1,9 @@
 package mc.xalitoria.redeem.paper.data.config
 
+import com.xalitoria.util.message.SafeFiller
 import com.charleskorn.kaml.YamlComment
+import com.xalitoria.util.message.PageMeta
 import com.xalitoria.util.message.TimeWords
-import com.xalitoria.util.message.formatArgs
 import com.xalitoria.util.serial.message.State
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -13,7 +14,10 @@ private const val HEAD = "{#a0a>}&lXALI{#fff<}&f&lREDEEM &7>"
 
 private const val PREFIX = "$HEAD "
 
-/** Every message the plugin sends, in `language/<language>.yml`. `{0}`, `{1}`... are filled in by the plugin. */
+/**
+ * Every message the plugin sends, in `language/<language>.yml`. A `{name}` is filled in by the plugin, and each message says which it takes. Text that players typed
+ * is made safe on its way in (see `SafeFiller` in util); a voucher's name keeps its colors.
+ */
 @Serializable
 data class MessageConfig(
     val commands: Commands = Commands(),
@@ -32,85 +36,106 @@ data class MessageConfig(
         val noPermission: String = "You don't have permission to use this command.",
         @SerialName("player-only")
         val playerOnly: String = "You must be a player to use this command.",
+        @YamlComment("Placeholders: {player}")
         @SerialName("player-not-found")
-        private val playerNotFound: String = "No player called {0} has joined.",
+        private val playerNotFound: String = "No player called {player} has joined.",
+        @YamlComment("Placeholders: {input}")
         @SerialName("not-a-number")
-        private val notANumber: String = "{0} is not a number.",
-        private val usage: String = "Usage: {0}",
+        private val notANumber: String = "{input} is not a number.",
+        @YamlComment("Placeholders: {usage}")
+        private val usage: String = "Usage: {usage}",
         @SerialName("menu-off")
         val menuOff: String = "&cThe voucher menu is not turned on; use /redeem list.",
+        @YamlComment("Placeholders: {label}")
         private val help: String = """
             $HEAD &dHELP
-            &d/{0} &r- open the voucher menu (or list your vouchers)
-            &d/{0} &rlist [page] &7- your vouchers and pending rewards in chat
-            &d/{0} &rall &7- claim all ready pending rewards
-            &d/{0} &r<voucher> &7- redeem a voucher
+            &d/{label} &r- open the voucher menu (or list your vouchers)
+            &d/{label} &rlist [page] &7- your vouchers and pending rewards in chat
+            &d/{label} &rall &7- claim all ready pending rewards
+            &d/{label} &r<voucher> &7- redeem a voucher
         """.trimIndent(),
+        @YamlComment("Placeholders: {label}")
         private val adminHelp: String = """
-            &d/{0} &radmin give <player> <voucher> [amount] &7- give a player vouchers
-            &d/{0} &radmin take <player> <voucher> [amount] &7- take vouchers away
-            &d/{0} &radmin balance <player> &7- what a player holds and has used
-            &d/{0} &radmin pending <player> &7- list a player's stored pending rewards
-            &d/{0} &radmin reset <player> <voucher> &7- start a player's cooldown and limit of a voucher again
-            &d/{0} &radmin open <player> &7- open the menu for a player
-            &d/{0} &radmin menus reset [menu] &7- put the shipped menu back, keeping yours as .conf.bak
-            &d/{0} &radmin reload|debug
+            &d/{label} &radmin give <player> <voucher> [amount] &7- give a player vouchers
+            &d/{label} &radmin take <player> <voucher> [amount] &7- take vouchers away
+            &d/{label} &radmin balance <player> &7- what a player holds and has used
+            &d/{label} &radmin pending <player> &7- list a player's stored pending rewards
+            &d/{label} &radmin reset <player> <voucher> &7- start a player's cooldown and limit of a voucher again
+            &d/{label} &radmin open <player> &7- open the menu for a player
+            &d/{label} &radmin menus reset [menu] &7- put the shipped menu back, keeping yours as .conf.bak
+            &d/{label} &radmin reload|debug
         """.trimIndent(),
-        private val reload: String = "Configuration reloaded: {0} vouchers.",
+        @YamlComment("Placeholders: {vouchers}")
+        private val reload: String = "Configuration reloaded: {vouchers|number} {vouchers|plural:voucher,vouchers}.",
+        @YamlComment("Placeholders: {reason}")
         @SerialName("reload-failed")
-        private val reloadFailed: String = "The configuration was not reloaded: {0}",
+        private val reloadFailed: String = "The configuration was not reloaded: {reason}",
+        @YamlComment("Placeholders: {reason}")
         @SerialName("voucher-error")
-        private val voucherError: String = "Voucher not loaded, {0}",
+        private val voucherError: String = "Voucher not loaded, {reason}",
         @YamlComment("Said when /<command> admin debug turns the debug log on or off.")
         val debug: State = State("Debug logging is on.", "Debug logging is off."),
         @SerialName("unexpected-error")
         val unexpectedError: String = "An unexpected error occurred. Please try again.",
     ) {
-        fun playerNotFound(name: String): String = playerNotFound.formatArgs(name)
-        fun notANumber(text: String): String = notANumber.formatArgs(text)
-        fun usage(text: String): String = usage.formatArgs(text)
-        fun help(label: String, admin: Boolean): String = help.formatArgs(label) + if (admin) "\n" + adminHelp.formatArgs(label) else ""
-        fun reload(vouchers: Int): String = reload.formatArgs(vouchers)
-        fun reloadFailed(reason: String): String = reloadFailed.formatArgs(reason)
-        fun voucherError(reason: String): String = voucherError.formatArgs(reason)
+        fun playerNotFound(filler: SafeFiller, name: String): String = filler.fill(playerNotFound, "player" to name)
+        fun notANumber(filler: SafeFiller, text: String): String = filler.fill(notANumber, "input" to text)
+        fun usage(filler: SafeFiller, text: String): String = filler.fill(usage, "usage" to text)
+        fun help(filler: SafeFiller, label: String, admin: Boolean): String =
+            filler.fill(help, "label" to label) + if (admin) "\n" + filler.fill(adminHelp, "label" to label) else ""
+        fun reload(filler: SafeFiller, vouchers: Int): String = filler.fill(reload, "vouchers" to vouchers)
+        fun reloadFailed(filler: SafeFiller, reason: String): String = filler.fill(reloadFailed, "reason" to reason)
+        fun voucherError(filler: SafeFiller, reason: String): String = filler.fill(voucherError, "reason" to reason)
     }
 
     @Serializable
     data class Redeem(
+        @YamlComment("Placeholders: {voucher}")
         @SerialName("unknown-voucher")
-        private val unknownVoucher: String = "&cThere is no voucher called {0}.",
+        private val unknownVoucher: String = "&cThere is no voucher called {voucher}.",
+        @YamlComment("Placeholders: {voucher}")
         @SerialName("not-held")
-        private val notHeld: String = "&cYou don't have a {0}&c voucher.",
+        private val notHeld: String = "&cYou don't have a {voucher}&c voucher.",
+        @YamlComment("Placeholders: {voucher}")
         @SerialName("limit-reached")
-        private val limitReached: String = "&cYou have redeemed {0}&c as often as you can.",
-        private val cooling: String = "&cYou can redeem {0}&c again in {1}.",
+        private val limitReached: String = "&cYou have redeemed {voucher}&c as often as you can.",
+        @YamlComment("Placeholders: {voucher}, {time}")
+        private val cooling: String = "&cYou can redeem {voucher}&c again in {time|duration}.",
         val busy: String = "&cOne moment, your last redeem is not finished.",
+        @YamlComment("Placeholders: {voucher}")
         @SerialName("not-ready")
-        private val notReady: String = "&cYou can't redeem {0}&c right now.",
-        private val redeemed: String = "$PREFIX&aYou redeemed {0}&a.",
+        private val notReady: String = "&cYou can't redeem {voucher}&c right now.",
+        @YamlComment("Placeholders: {voucher}")
+        private val redeemed: String = "$PREFIX&aYou redeemed {voucher}&a.",
+        @YamlComment("Placeholders: {voucher}")
         @SerialName("interrupted")
-        private val interrupted: String = "&c{0}&c could not be redeemed and was given back to you.",
+        private val interrupted: String = "&c{voucher}&c could not be redeemed and was given back to you.",
+        @YamlComment("Placeholders: {reward}")
         @SerialName("pending-received")
-        private val pendingReceived: String = "$PREFIX&a{0}&a was stored in &e/redeem&a for you to claim.",
+        private val pendingReceived: String = "$PREFIX&a{reward}&a was stored in &e/redeem&a for you to claim.",
         @SerialName("pending-not-found")
         val pendingNotFound: String = "&cThat pending reward is no longer available.",
+        @YamlComment("Placeholders: {slots}, {reward}")
         @SerialName("pending-need-space")
-        private val pendingNeedSpace: String = "&cYou need {0} free inventory slots to claim {1}&c.",
+        private val pendingNeedSpace: String = "&cYou need {slots|number} free inventory {slots|plural:slot,slots} to claim {reward}&c.",
         @SerialName("pending-none-ready")
         val pendingNoneReady: String = "&7No pending rewards could be claimed right now.",
+        @YamlComment("Placeholders: {count}")
         @SerialName("pending-claimed-all")
-        private val pendingClaimedAll: String = "$PREFIX&aClaimed {0} pending rewards.",
+        private val pendingClaimedAll: String = "$PREFIX&aClaimed {count|number} pending {count|plural:reward,rewards}.",
     ) {
-        fun unknownVoucher(id: String): String = unknownVoucher.formatArgs(id)
-        fun notHeld(voucher: String): String = notHeld.formatArgs(voucher)
-        fun limitReached(voucher: String): String = limitReached.formatArgs(voucher)
-        fun cooling(voucher: String, time: String): String = cooling.formatArgs(voucher, time)
-        fun notReady(voucher: String): String = notReady.formatArgs(voucher)
-        fun redeemed(voucher: String): String = redeemed.formatArgs(voucher)
-        fun interrupted(voucher: String): String = interrupted.formatArgs(voucher)
-        fun pendingReceived(title: String): String = pendingReceived.formatArgs(title)
-        fun pendingNeedSpace(slots: Int, title: String): String = pendingNeedSpace.formatArgs(slots, title)
-        fun pendingClaimedAll(count: Int): String = pendingClaimedAll.formatArgs(count)
+        fun unknownVoucher(filler: SafeFiller, id: String): String = filler.fill(unknownVoucher, "voucher" to id)
+        fun notHeld(filler: SafeFiller, voucher: String): String = filler.fillExcept(notHeld, setOf("voucher"), "voucher" to voucher)
+        fun limitReached(filler: SafeFiller, voucher: String): String = filler.fillExcept(limitReached, setOf("voucher"), "voucher" to voucher)
+        fun cooling(filler: SafeFiller, voucher: String, seconds: Long): String =
+            filler.fillExcept(cooling, setOf("voucher"), "voucher" to voucher, "time" to seconds)
+        fun notReady(filler: SafeFiller, voucher: String): String = filler.fillExcept(notReady, setOf("voucher"), "voucher" to voucher)
+        fun redeemed(filler: SafeFiller, voucher: String): String = filler.fillExcept(redeemed, setOf("voucher"), "voucher" to voucher)
+        fun interrupted(filler: SafeFiller, voucher: String): String = filler.fillExcept(interrupted, setOf("voucher"), "voucher" to voucher)
+        fun pendingReceived(filler: SafeFiller, title: String): String = filler.fillExcept(pendingReceived, setOf("reward"), "reward" to title)
+        fun pendingNeedSpace(filler: SafeFiller, slots: Int, title: String): String =
+            filler.fillExcept(pendingNeedSpace, setOf("reward"), "slots" to slots, "reward" to title)
+        fun pendingClaimedAll(filler: SafeFiller, count: Int): String = filler.fill(pendingClaimedAll, "count" to count)
     }
 
     /** What the menu and the list say about a voucher. They must not hold a `%`, which the menu takes out of what a catalog gives. */
@@ -121,100 +146,131 @@ data class MessageConfig(
         val notHeld: String = "&cYou don't have this one",
         @SerialName("limit-reached")
         val limitReached: String = "&cRedeemed as often as you can",
-        private val cooling: String = "&cAvailable in {0}",
-        private val blocked: String = "&c{0}",
+        @YamlComment("Placeholders: {time}")
+        private val cooling: String = "&cAvailable in {time|duration}",
+        @YamlComment("Placeholders: {reason}")
+        private val blocked: String = "&c{reason}",
     ) {
-        fun cooling(time: String): String = cooling.formatArgs(time)
-        fun blocked(reason: String): String = blocked.formatArgs(reason)
+        fun cooling(filler: SafeFiller, seconds: Long): String = filler.fill(cooling, "time" to seconds)
+        fun blocked(filler: SafeFiller, reason: String): String = filler.fillExcept(blocked, setOf("reason"), "reason" to reason)
     }
 
     /** What a player is told when a condition of the voucher does not hold, unless the condition has a `message` of its own. */
     @Serializable
     data class Conditions(
+        @YamlComment("Placeholders: {slots}")
         @SerialName("inventory-space")
-        private val inventorySpace: String = "You need {0} free inventory slots.",
+        private val inventorySpace: String = "You need {slots|number} free inventory {slots|plural:slot,slots}.",
         val permission: String = "You can't redeem this.",
         @SerialName("no-permission")
         val noPermission: String = "You can't redeem this.",
         val world: String = "You can't redeem this in this world.",
-        private val playtime: String = "You have to have played for {0} first.",
+        @YamlComment("Placeholders: {time}")
+        private val playtime: String = "You have to have played for {time|duration} first.",
         val placeholder: String = "You don't meet the requirements for this.",
     ) {
         /** The text for [condition], which has its own `message` first. */
-        fun failure(condition: Condition, words: TimeWords): String = condition.message ?: when (condition) {
-            is Condition.InventorySpace -> inventorySpace.formatArgs(condition.slots)
+        fun failure(filler: SafeFiller, condition: Condition): String = condition.message ?: when (condition) {
+            is Condition.InventorySpace -> filler.fill(inventorySpace, "slots" to condition.slots)
             is Condition.Permission, is Condition.PermissionAny -> permission
             is Condition.NoPermission -> noPermission
             is Condition.World -> world
-            is Condition.Playtime -> playtime.formatArgs(words.duration(condition.seconds))
+            is Condition.Playtime -> filler.fill(playtime, "time" to condition.seconds)
             is Condition.Placeholder -> placeholder
         }
     }
 
     @Serializable
     data class Listing(
-        private val header: String = "$PREFIX&dYour vouchers &7(page {0} of {1})",
+        @YamlComment("Placeholders: {previous_page}, {current_page}, {next_page}, {last_page}, {per_page}, {elements}, {command} (for page buttons)")
+        private val header: String = "$PREFIX&dYour vouchers &7(page {current_page} of {last_page})",
         val empty: String = "&7You have nothing to redeem.",
-        private val entry: String = "&d{0} &7x{1} &8- {2}",
+        @YamlComment("Placeholders: {voucher}, {amount}, {status}")
+        private val entry: String = "&d{voucher} &7x{amount} &8- {status}",
         @SerialName("click-to-redeem")
         val clickToRedeem: String = "Click to redeem",
     ) {
-        fun header(page: Int, pages: Int): String = header.formatArgs(page, pages)
-        fun entry(name: String, held: Int, status: String): String = entry.formatArgs(name, held, status)
+        fun header(filler: SafeFiller, page: PageMeta, command: String): String = filler.fillPage(header, page, command)
+        fun entry(filler: SafeFiller, name: String, held: Int, status: String): String =
+            filler.fillExcept(entry, setOf("voucher", "status"), "voucher" to name, "amount" to held, "status" to status)
     }
 
     @Serializable
     data class Admin(
+        @YamlComment("Placeholders: {menus}")
         @SerialName("menus-reset")
-        private val menusReset: String = "Reset to the shipped version: {0}. A file that was there is kept beside it as .conf.bak.",
+        private val menusReset: String = "Reset to the shipped version: {menus}. A file that was there is kept beside it as .conf.bak.",
         @SerialName("menus-current")
         val menusCurrent: String = "Nothing to reset: that is already the shipped version.",
+        @YamlComment("Placeholders: {menu}, {available}")
         @SerialName("menus-unknown")
-        private val menusUnknown: String = "There is no menu {0}. The menus: {1}.",
-        private val given: String = "&aGave {0} {1} x {2}&a; they hold {3}.",
-        private val taken: String = "&aTook {1} x {2}&a from {0}; they hold {3}.",
+        private val menusUnknown: String = "There is no menu {menu}. The menus: {available}.",
+        @YamlComment("Placeholders: {player}, {amount}, {voucher}, {held}")
+        private val given: String = "&aGave {player} {amount} x {voucher}&a; they hold {held}.",
+        @YamlComment("Placeholders: {player}, {amount}, {voucher}, {held}")
+        private val taken: String = "&aTook {amount} x {voucher}&a from {player}; they hold {held}.",
+        @YamlComment("Placeholders: {player}, {voucher}")
         @SerialName("none-to-take")
-        private val noneToTake: String = "&c{0} holds no {1}&c.",
-        private val received: String = "$PREFIX&aYou received &f{0} x &r{1}&a. Use &e/redeem&a to redeem.",
+        private val noneToTake: String = "&c{player} holds no {voucher}&c.",
+        @YamlComment("Placeholders: {amount}, {voucher}")
+        private val received: String = "$PREFIX&aYou received &f{amount} x &r{voucher}&a. Use &e/redeem&a to redeem.",
+        @YamlComment("Placeholders: {player}")
         @SerialName("balance-header")
-        private val balanceHeader: String = "$PREFIX&d{0}'s vouchers",
+        private val balanceHeader: String = "$PREFIX&d{player}'s vouchers",
+        @YamlComment("Placeholders: {voucher}, {held}, {redeemed}, {last}")
         @SerialName("balance-entry")
-        private val balanceEntry: String = "&d{0} &7holds &f{1}&7, redeemed &f{2}&7 times, last {3}",
+        private val balanceEntry: String = "&d{voucher} &7holds &f{held}&7, redeemed &f{redeemed}&7 times, last {last}",
         @SerialName("balance-empty")
         val balanceEmpty: String = "&7Nothing yet.",
+        @YamlComment("Placeholders: {player}")
         @SerialName("pending-header")
-        private val pendingHeader: String = "$PREFIX&d{0}'s pending rewards",
+        private val pendingHeader: String = "$PREFIX&d{player}'s pending rewards",
+        @YamlComment("Placeholders: {id}, {reward}, {items}, {source}")
         @SerialName("pending-entry")
-        private val pendingEntry: String = "&d#{0} &f{1} &7({2} items, source: {3})",
+        private val pendingEntry: String = "&d#{id} &f{reward} &7({items} items, source: {source})",
         @SerialName("pending-empty")
         val pendingEmpty: String = "&7No pending rewards.",
-        private val reset: String = "&aThe cooldown and limit of {1}&a start again for {0}.",
+        @YamlComment("Placeholders: {player}, {voucher}")
+        private val reset: String = "&aThe cooldown and limit of {voucher}&a start again for {player}.",
+        @YamlComment("Placeholders: {player}, {voucher}")
         @SerialName("nothing-to-reset")
-        private val nothingToReset: String = "&c{0} has not used {1}&c.",
-        private val opened: String = "&aOpened the menu for {0}.",
+        private val nothingToReset: String = "&c{player} has not used {voucher}&c.",
+        @YamlComment("Placeholders: {player}")
+        private val opened: String = "&aOpened the menu for {player}.",
+        @YamlComment("Placeholders: {voucher}")
         @SerialName("free-voucher")
-        private val freeVoucher: String = "&c{0}&c is free: nobody holds it, so there is nothing to give or take.",
+        private val freeVoucher: String = "&c{voucher}&c is free: nobody holds it, so there is nothing to give or take.",
+        @YamlComment("Placeholders: {player}")
         @SerialName("not-online")
-        private val notOnline: String = "&c{0} is not online.",
+        private val notOnline: String = "&c{player} is not online.",
         val never: String = "never",
+        @YamlComment("Placeholders: {time}")
         @SerialName("ago")
-        private val ago: String = "{0} ago",
+        private val ago: String = "{time|duration} ago",
     ) {
-        fun menusReset(menus: String): String = menusReset.formatArgs(menus)
-        fun menusUnknown(name: String, menus: String): String = menusUnknown.formatArgs(name, menus)
-        fun given(player: String, amount: Int, voucher: String, held: Int): String = given.formatArgs(player, amount, voucher, held)
-        fun taken(player: String, amount: Int, voucher: String, held: Int): String = taken.formatArgs(player, amount, voucher, held)
-        fun noneToTake(player: String, voucher: String): String = noneToTake.formatArgs(player, voucher)
-        fun received(amount: Int, voucher: String): String = received.formatArgs(amount, voucher)
-        fun balanceHeader(player: String): String = balanceHeader.formatArgs(player)
-        fun balanceEntry(voucher: String, held: Int, redeemed: Int, last: String): String = balanceEntry.formatArgs(voucher, held, redeemed, last)
-        fun pendingHeader(player: String): String = pendingHeader.formatArgs(player)
-        fun pendingEntry(id: Long, title: String, items: Int, source: String): String = pendingEntry.formatArgs(id, title, items, source)
-        fun reset(player: String, voucher: String): String = reset.formatArgs(player, voucher)
-        fun nothingToReset(player: String, voucher: String): String = nothingToReset.formatArgs(player, voucher)
-        fun opened(player: String): String = opened.formatArgs(player)
-        fun freeVoucher(voucher: String): String = freeVoucher.formatArgs(voucher)
-        fun notOnline(player: String): String = notOnline.formatArgs(player)
-        fun ago(time: String): String = ago.formatArgs(time)
+        fun menusReset(filler: SafeFiller, menus: String): String = filler.fill(menusReset, "menus" to menus)
+        fun menusUnknown(filler: SafeFiller, name: String, menus: String): String = filler.fill(menusUnknown, "menu" to name, "available" to menus)
+        fun given(filler: SafeFiller, player: String, amount: Int, voucher: String, held: Int): String =
+            filler.fillExcept(given, setOf("voucher"), "player" to player, "amount" to amount, "voucher" to voucher, "held" to held)
+        fun taken(filler: SafeFiller, player: String, amount: Int, voucher: String, held: Int): String =
+            filler.fillExcept(taken, setOf("voucher"), "player" to player, "amount" to amount, "voucher" to voucher, "held" to held)
+        fun noneToTake(filler: SafeFiller, player: String, voucher: String): String =
+            filler.fillExcept(noneToTake, setOf("voucher"), "player" to player, "voucher" to voucher)
+        fun received(filler: SafeFiller, amount: Int, voucher: String): String =
+            filler.fillExcept(received, setOf("voucher"), "amount" to amount, "voucher" to voucher)
+        fun balanceHeader(filler: SafeFiller, player: String): String = filler.fill(balanceHeader, "player" to player)
+        fun balanceEntry(filler: SafeFiller, voucher: String, held: Int, redeemed: Int, last: String): String =
+            filler.fillExcept(balanceEntry, setOf("voucher", "last"), "voucher" to voucher, "held" to held, "redeemed" to redeemed, "last" to last)
+        fun pendingHeader(filler: SafeFiller, player: String): String = filler.fill(pendingHeader, "player" to player)
+        fun pendingEntry(filler: SafeFiller, id: Long, title: String, items: Int, source: String): String =
+            filler.fillExcept(pendingEntry, setOf("reward"), "id" to id, "reward" to title, "items" to items, "source" to source)
+        fun reset(filler: SafeFiller, player: String, voucher: String): String =
+            filler.fillExcept(reset, setOf("voucher"), "player" to player, "voucher" to voucher)
+        fun nothingToReset(filler: SafeFiller, player: String, voucher: String): String =
+            filler.fillExcept(nothingToReset, setOf("voucher"), "player" to player, "voucher" to voucher)
+        fun opened(filler: SafeFiller, player: String): String = filler.fill(opened, "player" to player)
+        fun freeVoucher(filler: SafeFiller, voucher: String): String = filler.fillExcept(freeVoucher, setOf("voucher"), "voucher" to voucher)
+        fun notOnline(filler: SafeFiller, player: String): String = filler.fill(notOnline, "player" to player)
+        fun ago(filler: SafeFiller, seconds: Long): String = filler.fill(ago, "time" to seconds)
     }
 }

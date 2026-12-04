@@ -1,3 +1,5 @@
+import com.xalitoria.util.message.SafeFiller
+import java.util.Locale
 import com.xalitoria.util.message.TimeWords
 import com.xalitoria.util.config.DatabaseType
 import com.xalitoria.util.config.YamlFile
@@ -71,10 +73,10 @@ class ConfigFile {
 
     @Test
     fun `a condition tells the player its own message first`() {
-        val words = TimeWords()
+        val filler = SafeFiller(Locale.US)
         val messages = MessageConfig.Conditions()
-        assertEquals("You need 3 free inventory slots.", messages.failure(Condition.InventorySpace(3), words))
-        assertEquals("Only for VIPs", messages.failure(Condition.Permission("vip", "Only for VIPs"), words))
-        assertEquals("You have to have played for 2 hours first.", messages.failure(Condition.Playtime("2h"), words))
+        assertEquals("You need 3 free inventory slots.", messages.failure(filler, Condition.InventorySpace(3)))
+        assertEquals("Only for VIPs", messages.failure(filler, Condition.Permission("vip", "Only for VIPs")))
+        assertEquals("You have to have played for 2 hours first.", messages.failure(filler, Condition.Playtime("2h")))
     }
 }

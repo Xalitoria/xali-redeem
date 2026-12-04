@@ -115,7 +115,7 @@ class RedeemService(private val plugin: XaliRedeem) {
     fun status(player: Player, voucher: Voucher, now: Long = System.currentTimeMillis()): Status {
         heldStatus(holding(player.uniqueId, voucher.id), voucher, now)?.let { return it }
         for (condition in voucher.config.conditions) {
-            if (!condition.test(player)) return Status.Blocked(msg.conditions.failure(condition, msg.words))
+            if (!condition.test(player)) return Status.Blocked(msg.conditions.failure(plugin.filler, condition))
         }
         return Status.Ready
     }
@@ -123,7 +123,7 @@ class RedeemService(private val plugin: XaliRedeem) {
     fun pendingStatus(player: Player, stored: StoredReward): Status {
         val needed = stored.reward.effectiveRequiredSlots()
         if (needed > 0 && freeSlots(player) < needed) {
-            return Status.Blocked(msg.redeem.pendingNeedSpace(needed, stored.reward.title))
+            return Status.Blocked(msg.redeem.pendingNeedSpace(plugin.filler, needed, stored.reward.title))
         }
         return Status.Ready
     }
@@ -166,8 +166,8 @@ class RedeemService(private val plugin: XaliRedeem) {
         Status.Ready -> msg.statuses.ready
         Status.NotHeld -> msg.statuses.notHeld
         Status.LimitReached -> msg.statuses.limitReached
-        is Status.Cooling -> msg.statuses.cooling(msg.words.duration((status.remainingMillis + 999) / 1000))
-        is Status.Blocked -> msg.statuses.blocked(status.reason)
+        is Status.Cooling -> msg.statuses.cooling(plugin.filler, (status.remainingMillis + 999) / 1000)
+        is Status.Blocked -> msg.statuses.blocked(plugin.filler, status.reason)
     }
 
     /** The vouchers [player] is to see, by name: each one's `show` decides. */
@@ -199,7 +199,7 @@ class RedeemService(private val plugin: XaliRedeem) {
         val online = plugin.server.getPlayer(player)
         if (online != null) {
             if (reward.notify) {
-                online.scheduler.run(plugin, { online send msg.redeem.pendingReceived(reward.title) }, null)
+                online.scheduler.run(plugin, { online send msg.redeem.pendingReceived(plugin.filler, reward.title) }, null)
             }
             refresh(player)
         }
@@ -213,7 +213,7 @@ class RedeemService(private val plugin: XaliRedeem) {
         if (cached != null) {
             val needed = cached.reward.effectiveRequiredSlots()
             if (needed > 0 && freeSlots(player) < needed) {
-                player send msg.redeem.pendingNeedSpace(needed, cached.reward.title)
+                player send msg.redeem.pendingNeedSpace(plugin.filler, needed, cached.reward.title)
                 after?.run()
                 future.complete(false)
                 return future
@@ -254,13 +254,13 @@ class RedeemService(private val plugin: XaliRedeem) {
         val scheduled = player.scheduler.run(plugin, {
             try {
                 if (needed > 0 && freeSlots(player) < needed) {
-                    player send msg.redeem.pendingNeedSpace(needed, stored.reward.title)
+                    player send msg.redeem.pendingNeedSpace(plugin.filler, needed, stored.reward.title)
                     unclaimPending(player.uniqueId, stored.id)
                     future.complete(false)
                 } else {
                     debug("{0} claims pending reward #{1} ({2})", player.name, stored.id, stored.reward.title)
                     rewards.runPending(player, stored.reward)
-                    player send msg.redeem.redeemed(stored.reward.title)
+                    player send msg.redeem.redeemed(plugin.filler, stored.reward.title)
                     busy.remove(player.uniqueId)
                     future.complete(true)
                 }
@@ -339,7 +339,7 @@ class RedeemService(private val plugin: XaliRedeem) {
                 if (holdings.containsKey(player.uniqueId)) load(player.uniqueId)
                 val finalCount = claimedCount
                 onPlayer(player, after) {
-                    if (finalCount > 0) player send msg.redeem.pendingClaimedAll(finalCount)
+                    if (finalCount > 0) player send msg.redeem.pendingClaimedAll(plugin.filler, finalCount)
                     else player send msg.redeem.pendingNoneReady
                 }
             } catch (e: Exception) {
@@ -368,7 +368,7 @@ class RedeemService(private val plugin: XaliRedeem) {
         }
         val voucher = vouchers[id.lowercase()]
         if (voucher == null) {
-            player send msg.redeem.unknownVoucher(id)
+            player send msg.redeem.unknownVoucher(plugin.filler, id)
             after?.run()
             return
         }
@@ -401,17 +401,17 @@ class RedeemService(private val plugin: XaliRedeem) {
 
     /** What to tell a player whose redeem the database refused ([outcome] is not [Consume.Done]). */
     private fun turnedAway(voucher: Voucher, outcome: Consume): String = when (outcome) {
-        is Consume.Done, Consume.NoneHeld -> msg.redeem.notHeld(voucher.name)
-        Consume.LimitReached -> msg.redeem.limitReached(voucher.name)
-        is Consume.Cooling -> msg.redeem.cooling(voucher.name, msg.words.duration((outcome.remainingMillis + 999) / 1000))
+        is Consume.Done, Consume.NoneHeld -> msg.redeem.notHeld(plugin.filler, voucher.name)
+        Consume.LimitReached -> msg.redeem.limitReached(plugin.filler, voucher.name)
+        is Consume.Cooling -> msg.redeem.cooling(plugin.filler, voucher.name, (outcome.remainingMillis + 999) / 1000)
     }
 
     /** What to tell a player whose [status] does not allow redeeming [voucher]; null when it does. */
     private fun refusal(voucher: Voucher, status: Status): String? = when (status) {
         Status.Ready -> null
-        Status.NotHeld -> msg.redeem.notHeld(voucher.name)
-        Status.LimitReached -> msg.redeem.limitReached(voucher.name)
-        is Status.Cooling -> msg.redeem.cooling(voucher.name, msg.words.duration((status.remainingMillis + 999) / 1000))
+        Status.NotHeld -> msg.redeem.notHeld(plugin.filler, voucher.name)
+        Status.LimitReached -> msg.redeem.limitReached(plugin.filler, voucher.name)
+        is Status.Cooling -> msg.redeem.cooling(plugin.filler, voucher.name, (status.remainingMillis + 999) / 1000)
         is Status.Blocked -> status.reason
     }
 
@@ -425,13 +425,13 @@ class RedeemService(private val plugin: XaliRedeem) {
             try {
                 val blocked = voucher.config.conditions.firstOrNull { !it.test(player) }
                 if (blocked != null) {
-                    player send msg.redeem.interrupted(voucher.name)
-                    player send msg.conditions.failure(blocked, msg.words)
+                    player send msg.redeem.interrupted(plugin.filler, voucher.name)
+                    player send msg.conditions.failure(plugin.filler, blocked)
                     giveBack(player.uniqueId, voucher, previousLast)
                 } else {
                     debug("{0} redeems {1}", player.name, voucher.id)
                     rewards.run(player, voucher)
-                    player send msg.redeem.redeemed(voucher.name)
+                    player send msg.redeem.redeemed(plugin.filler, voucher.name)
                     busy.remove(player.uniqueId)
                 }
             } catch (e: Exception) {
