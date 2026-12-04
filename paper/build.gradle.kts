@@ -9,7 +9,7 @@ dependencies {
     // Other plugins use the API's classes from this jar, whether or not the plugin itself does.
     implementation(sibling("api"))
     // Libraries the server downloads when the plugin loads (see loader.json); nothing declared here is shaded.
-    api(libs.xalicraft.util)
+    api(libs.xalicraft.util.paper)
     api(libs.xalicraft.database)
     api(libs.bundles.exposed)
 
@@ -18,7 +18,7 @@ dependencies {
     compileOnly(libs.placeholderapi)
     // XaliMenu provides this at run time (its jar carries the API), when it is installed and `menu.enabled` is on.
     compileOnly(libs.xali.menu.api)
-    testImplementation(libs.xalicraft.util)
+    testImplementation(libs.xalicraft.util.paper)
     testImplementation(libs.folia.api)
     testImplementation(libs.xalicraft.database)
     testImplementation(libs.bundles.exposed)
