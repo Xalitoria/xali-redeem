@@ -118,4 +118,31 @@ class HoldingStore {
         assertEquals(1, results.count { it is Consume.Done })
         assertEquals(0, HoldingRepository.get(alice, "crate").amount)
     }
+
+    @Test
+    fun `refund with consumedAt never clobbers a newer redemption cooldown`() = run {
+        HoldingRepository.give(alice, "crate", 3)
+        val first = HoldingRepository.consume(alice, "crate", needsHeld = true, cooldown = 0, max = 0, now = 1_000L)
+        assertEquals(Consume.Done(0L), first)
+        val second = HoldingRepository.consume(alice, "crate", needsHeld = true, cooldown = 0, max = 0, now = 5_000L)
+        assertEquals(Consume.Done(1_000L), second)
+        // Late rollback of the first redemption restores its voucher count without erasing the newer last=5000 timestamp.
+        HoldingRepository.refund(alice, "crate", needsHeld = true, previousLast = 0L, consumedAt = 1_000L)
+        val held = HoldingRepository.get(alice, "crate")
+        assertEquals(2, held.amount)
+        assertEquals(1, held.redeemed)
+        assertEquals(5_000L, held.last)
+    }
+
+    @Test
+    fun `first redemption succeeds even when cooldown exceeds current epoch timestamp`() = run {
+        HoldingRepository.give(alice, "once", 1)
+        assertIs<Consume.Done>(HoldingRepository.consume(alice, "once", needsHeld = true, cooldown = 10_000L, max = 0, now = 5_000L))
+    }
+
+    @Test
+    fun `give saturates at Int MAX_VALUE instead of overflowing negative`() = run {
+        HoldingRepository.give(alice, "crate", Int.MAX_VALUE - 5)
+        assertEquals(Int.MAX_VALUE, HoldingRepository.give(alice, "crate", 100))
+    }
 }

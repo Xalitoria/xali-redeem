@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.minus
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
@@ -40,14 +41,21 @@ object HoldingRepository {
 
     suspend fun get(player: UUID, voucher: String): Holding = dbTransaction { read(player, voucher) ?: Holding.NONE }
 
-    /** Gives [player] [amount] more of [voucher]; the number they hold now. */
+    /** Gives [player] [amount] more of [voucher], saturating at [Int.MAX_VALUE] so it can never wrap negative; returns the new total. */
     suspend fun give(player: UUID, voucher: String, amount: Int): Int {
         require(amount >= 1) { "amount must be at least 1" }
         return dbTransaction {
             val id = player.toKotlinUuid()
             ensure(player, voucher)
-            HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
+            val updated = HoldingTable.update({
+                (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount lessEq Int.MAX_VALUE - amount)
+            }) {
                 it[HoldingTable.amount] = HoldingTable.amount + amount
+            }
+            if (updated == 0) {
+                HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
+                    it[HoldingTable.amount] = Int.MAX_VALUE
+                }
             }
             read(player, voucher)!!.amount
         }
@@ -83,7 +91,7 @@ object HoldingRepository {
         val need = if (needsHeld) 1 else 0
         var where = (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount greaterEq need)
         if (max > 0) where = where and (HoldingTable.redeemed less max)
-        if (cooldown > 0) where = where and (HoldingTable.last lessEq now - cooldown)
+        if (cooldown > 0) where = where and ((HoldingTable.last eq 0L) or (HoldingTable.last lessEq now - cooldown))
         val used = HoldingTable.update({ where }) {
             it[HoldingTable.amount] = HoldingTable.amount - need
             it[HoldingTable.redeemed] = HoldingTable.redeemed + 1
@@ -100,13 +108,26 @@ object HoldingRepository {
         }
     }
 
-    /** Puts back what [consume] used, for a redemption that could not be finished. [previousLast] is what it returned. */
-    suspend fun refund(player: UUID, voucher: String, needsHeld: Boolean, previousLast: Long) {
+    /**
+     * Puts back what [consume] used, for a redemption that could not be finished. [previousLast] is what [consume] returned.
+     * When [consumedAt] is given, `last` is only reverted if no newer redemption has advanced it since [consumedAt].
+     */
+    suspend fun refund(player: UUID, voucher: String, needsHeld: Boolean, previousLast: Long, consumedAt: Long? = null) {
         dbTransaction {
-            HoldingTable.update({ (HoldingTable.player eq player.toKotlinUuid()) and (HoldingTable.voucher eq voucher) and (HoldingTable.redeemed greaterEq 1) }) {
+            val id = player.toKotlinUuid()
+            val updated = HoldingTable.update({
+                (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.redeemed greaterEq 1)
+            }) {
                 if (needsHeld) it[HoldingTable.amount] = HoldingTable.amount + 1
                 it[HoldingTable.redeemed] = HoldingTable.redeemed - 1
-                it[HoldingTable.last] = previousLast
+                if (consumedAt == null) it[HoldingTable.last] = previousLast
+            }
+            if (updated > 0 && consumedAt != null) {
+                HoldingTable.update({
+                    (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.last eq consumedAt)
+                }) {
+                    it[HoldingTable.last] = previousLast
+                }
             }
         }
     }

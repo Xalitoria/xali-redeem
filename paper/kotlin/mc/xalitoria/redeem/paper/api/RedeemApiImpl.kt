@@ -1,5 +1,6 @@
 package mc.xalitoria.redeem.paper.api
 
+import com.xalitoria.util.message.verbatim
 import kotlinx.coroutines.launch
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.data.db.repository.HoldingRepository
@@ -98,7 +99,7 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
 
     private fun itemDisplayName(item: ItemStack): String {
         val custom = item.itemMeta?.customName()
-        if (custom != null) return PlainTextComponentSerializer.plainText().serialize(custom)
+        if (custom != null) return PlainTextComponentSerializer.plainText().serialize(custom).verbatim()
         return item.type.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }

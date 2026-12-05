@@ -22,4 +22,5 @@ object PendingRewardTable : LongIdTable(DatabaseManager.tableName("pending")) {
     val createdAt = long("created_at")
     val expiresAt = long("expires_at").default(0L)
     val claimed = bool("claimed").default(false)
+    val claimedAt = long("claimed_at").default(0L)
 }

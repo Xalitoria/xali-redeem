@@ -109,6 +109,6 @@ class Voucher(val id: String, val config: VoucherConfig) {
         private val ID = Regex("[a-z0-9_-]{1,64}")
 
         /** Names of the subcommands, which a voucher cannot take since `/redeem <voucher>` redeems it. */
-        val RESERVED = setOf("list", "menu", "help", "admin", "give", "take", "reload")
+        val RESERVED = setOf("list", "menu", "help", "admin", "give", "take", "reload", "all")
     }
 }

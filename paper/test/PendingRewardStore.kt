@@ -120,4 +120,20 @@ class PendingRewardStore {
         assertEquals(1, PendingRewardRepository.purgeExpired(now = 5_000L))
         assertNull(PendingRewardRepository.get(alice, id2))
     }
+
+    @Test
+    fun `purgeExpired respects grace window for freshly claimed rows so in-flight rollback succeeds`() = run {
+        val id = PendingRewardRepository.insert(sample(alice))
+        val claimedAt = 100_000L
+        assertNotNull(PendingRewardRepository.claim(alice, id, now = claimedAt))
+        // Immediately running purgeExpired must NOT delete a freshly claimed row while delivery/unclaim is in flight.
+        assertEquals(0, PendingRewardRepository.purgeExpired(now = claimedAt + 1_000L))
+        assertNotNull(PendingRewardRepository.get(alice, id))
+        // Rollback still works cleanly.
+        assertTrue(PendingRewardRepository.unclaim(alice, id))
+        // Once claimed again and past the grace window, purgeExpired cleans it up.
+        assertNotNull(PendingRewardRepository.claim(alice, id, now = claimedAt + 2_000L))
+        assertEquals(1, PendingRewardRepository.purgeExpired(now = claimedAt + 2_000L + PendingRewardRepository.CLAIMED_GRACE_MILLIS))
+        assertNull(PendingRewardRepository.get(alice, id))
+    }
 }

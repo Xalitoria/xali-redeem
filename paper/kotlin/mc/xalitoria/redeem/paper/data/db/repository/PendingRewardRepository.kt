@@ -157,6 +157,7 @@ object PendingRewardRepository {
             it[createdAt] = record.createdAt
             it[expiresAt] = record.expiresAt
             it[claimed] = false
+            it[claimedAt] = 0L
         }.value
     }
 
@@ -186,6 +187,7 @@ object PendingRewardRepository {
                 ((PendingRewardTable.expiresAt eq 0L) or (PendingRewardTable.expiresAt greater now))
         }) {
             it[claimed] = true
+            it[claimedAt] = now
         }
         if (updated == 0) return@dbTransaction null
         PendingRewardTable.selectAll()
@@ -193,12 +195,13 @@ object PendingRewardRepository {
             .singleOrNull()?.toRecord()
     }
 
-    /** Reverses [claim] when delivery could not complete (e.g. inventory filled or player disconnected). */
+    /** Reverses [claim] when delivery could not start (e.g. inventory filled, player dead, or player disconnected). */
     suspend fun unclaim(player: UUID, id: Long): Boolean = dbTransaction {
         PendingRewardTable.update({
             (PendingRewardTable.id eq id) and (PendingRewardTable.player eq player.toKotlinUuid()) and (PendingRewardTable.claimed eq true)
         }) {
             it[claimed] = false
+            it[claimedAt] = 0L
         } > 0
     }
 
@@ -209,11 +212,15 @@ object PendingRewardRepository {
         } > 0
     }
 
-    /** Deletes claimed rows and expired unclaimed rows older than [now]. */
-    suspend fun purgeExpired(now: Long = System.currentTimeMillis()): Int = dbTransaction {
+    /** Grace window after claiming before a claimed row may be purged, so an in-flight rollback is never deleted out from under it. */
+    const val CLAIMED_GRACE_MILLIS = 10 * 60 * 1_000L
+
+    /** Deletes claimed rows past [claimedGraceMillis] and expired unclaimed rows older than [now]. */
+    suspend fun purgeExpired(now: Long = System.currentTimeMillis(), claimedGraceMillis: Long = CLAIMED_GRACE_MILLIS): Int = dbTransaction {
+        val cutoff = (now - claimedGraceMillis.coerceAtLeast(0L)).coerceAtLeast(0L)
         PendingRewardTable.deleteWhere {
-            (PendingRewardTable.claimed eq true) or
-                ((PendingRewardTable.expiresAt greater 0L) and (PendingRewardTable.expiresAt lessEq now))
+            ((PendingRewardTable.claimed eq true) and (PendingRewardTable.claimedAt lessEq cutoff)) or
+                ((PendingRewardTable.claimed eq false) and (PendingRewardTable.expiresAt greater 0L) and (PendingRewardTable.expiresAt lessEq now))
         }
     }
 }
