@@ -14,6 +14,7 @@ import org.jetbrains.exposed.v1.core.minus
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
@@ -118,10 +119,16 @@ object HoldingRepository {
         } > 0
     }
 
-    /** Makes the row if it is not there; another server may make it at the same moment, which does no harm. */
+    /** Makes the row if it is not there; looks first to avoid InnoDB shared-lock deadlocks on INSERT IGNORE. */
     private fun JdbcTransaction.ensure(player: UUID, voucher: String) {
+        val id = player.toKotlinUuid()
+        val exists = HoldingTable.select(HoldingTable.player)
+            .where { (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }
+            .limit(1)
+            .any()
+        if (exists) return
         HoldingTable.insertIgnore {
-            it[HoldingTable.player] = player.toKotlinUuid()
+            it[HoldingTable.player] = id
             it[HoldingTable.voucher] = voucher
         }
     }

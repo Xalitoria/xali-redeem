@@ -78,17 +78,21 @@ class RedeemService(private val plugin: XaliRedeem) {
     /** Called on a timer: drops what was read of players who nobody has asked about lately. */
     fun sweep() = offline.sweep()
 
+    private val cacheLock = Any()
+
     /** Reads what [player] has from the database. Off the region thread. */
     suspend fun load(player: UUID) {
         val read = HoldingRepository.of(player)
         val records = PendingRewardRepository.listUnclaimed(player)
         val stored = records.map { it.toStoredReward() }
         // A player who left while it was read is not kept.
-        if (plugin.server.getPlayer(player) != null) {
-            holdings[player] = read
-            val previous = pending.put(player, stored)
-            previous?.forEach { pendingById.remove(it.id) }
-            stored.forEach { pendingById[it.id] = it }
+        synchronized(cacheLock) {
+            if (plugin.server.getPlayer(player) != null) {
+                holdings[player] = read
+                val previous = pending.put(player, stored)
+                previous?.forEach { pendingById.remove(it.id) }
+                stored.forEach { pendingById[it.id] = it }
+            }
         }
     }
 
@@ -101,8 +105,10 @@ class RedeemService(private val plugin: XaliRedeem) {
     }
 
     fun forget(player: UUID) {
-        holdings.remove(player)
-        pending.remove(player)?.forEach { pendingById.remove(it.id) }
+        synchronized(cacheLock) {
+            holdings.remove(player)
+            pending.remove(player)?.forEach { pendingById.remove(it.id) }
+        }
         offline.invalidate(player)
         busy.remove(player)
     }
@@ -283,7 +289,7 @@ class RedeemService(private val plugin: XaliRedeem) {
     }
 
     private fun unclaimPending(player: UUID, rewardId: Long) {
-        plugin.scope.launch {
+        plugin.scope.launch(kotlinx.coroutines.NonCancellable) {
             try {
                 PendingRewardRepository.unclaim(player, rewardId)
                 if (holdings.containsKey(player)) load(player)
@@ -313,28 +319,33 @@ class RedeemService(private val plugin: XaliRedeem) {
                 val records = PendingRewardRepository.listUnclaimed(player.uniqueId)
                 for (record in records) {
                     val needed = record.effectiveRequiredSlots()
-                    val claimed = PendingRewardRepository.claim(player.uniqueId, record.id) ?: continue
-                    val stored = claimed.toStoredReward()
-                    val done = CompletableFuture<Boolean>()
-                    val scheduled = player.scheduler.run(plugin, {
-                        if (needed > 0 && freeSlots(player) < needed) {
-                            done.complete(false)
-                        } else {
-                            rewards.runPending(player, stored.reward)
-                            done.complete(true)
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        val claimed = PendingRewardRepository.claim(player.uniqueId, record.id) ?: return@withContext null
+                        val stored = claimed.toStoredReward()
+                        val done = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                        val scheduled = player.scheduler.run(plugin, {
+                            try {
+                                if (needed > 0 && freeSlots(player) < needed) {
+                                    done.complete(false)
+                                } else {
+                                    rewards.runPending(player, stored.reward)
+                                    done.complete(true)
+                                }
+                            } catch (e: Throwable) {
+                                plugin.logger.fail("Failed to deliver pending reward #${record.id} to ${player.name}", e)
+                                done.complete(false)
+                            }
+                        }, { done.complete(false) })
+                        if (scheduled == null) {
+                            PendingRewardRepository.unclaim(player.uniqueId, record.id)
+                            return@withContext false
                         }
-                    }, { done.complete(false) })
-                    if (scheduled == null) {
-                        PendingRewardRepository.unclaim(player.uniqueId, record.id)
-                        break
+                        val delivered = done.await()
+                        if (!delivered) PendingRewardRepository.unclaim(player.uniqueId, record.id)
+                        delivered
                     }
-                    val ok = done.join()
-                    if (ok) {
-                        claimedCount++
-                    } else {
-                        PendingRewardRepository.unclaim(player.uniqueId, record.id)
-                        break
-                    }
+                    if (ok == null) continue
+                    if (ok) claimedCount++ else break
                 }
                 if (holdings.containsKey(player.uniqueId)) load(player.uniqueId)
                 val finalCount = claimedCount
@@ -448,7 +459,7 @@ class RedeemService(private val plugin: XaliRedeem) {
 
     private fun giveBack(player: UUID, voucher: Voucher, previousLast: Long) {
         debug("Giving {0} back to {1}", voucher.id, player)
-        plugin.scope.launch {
+        plugin.scope.launch(kotlinx.coroutines.NonCancellable) {
             try {
                 HoldingRepository.refund(player, voucher.id, voucher.needsHeld, previousLast)
                 if (holdings.containsKey(player)) load(player)

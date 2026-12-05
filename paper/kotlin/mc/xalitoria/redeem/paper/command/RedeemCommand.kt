@@ -256,7 +256,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
         if (rows.isEmpty()) sender send msg.admin.balanceEmpty
         for ([id, held] in rows) {
             val last = if (held.last > 0) msg.admin.ago(plugin.filler, (now - held.last) / 1000) else msg.admin.never
-            sender send msg.admin.balanceEntry(plugin.filler, service.vouchers[id]?.id ?: id, held.amount, held.redeemed, last)
+            sender send msg.admin.balanceEntry(plugin.filler, service.vouchers[id]?.name ?: id, held.amount, held.redeemed, last)
         }
     }
 
@@ -280,6 +280,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
 
     private fun openFor(sender: CommandSender, name: String) {
         val player = plugin.server.getPlayerExact(name) ?: return run { sender fail msg.admin.notOnline(plugin.filler, name) }
+        if (plugin.menu == null) return run { sender fail msg.commands.menuOff }
         openMenu(player, listInstead = true)
         sender send msg.admin.opened(plugin.filler, player.name)
     }

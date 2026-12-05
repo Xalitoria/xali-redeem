@@ -138,7 +138,7 @@ sealed interface Condition {
                         ">=" -> order >= 0
                         "<" -> order < 0
                         "<=" -> order <= 0
-                        "contains" -> a in b
+                        "contains" -> a.contains(b)
                         else -> false
                     }
                 }

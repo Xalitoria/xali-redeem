@@ -45,7 +45,13 @@ class XaliRedeem : JavaPlugin() {
         private set
 
     /** Fills the `{name}`s of the language file's messages, writing numbers and times the way its language does. */
-    val filler: SafeFiller get() = SafeFiller(localeOf(config.data.language), messageConfig.data.words)
+    @Volatile
+    var filler: SafeFiller = SafeFiller(java.util.Locale.US)
+        private set
+
+    private fun rebuildFiller() {
+        filler = SafeFiller(localeOf(config.data.language), messageConfig.data.words)
+    }
 
     /** Whether PlaceholderAPI is installed, which rewards, conditions and the menu's text can use. */
     var hasPlaceholders = false
@@ -63,6 +69,7 @@ class XaliRedeem : JavaPlugin() {
         try {
             config = loadConfig()
             messageConfig = loadMessages(config.data)
+            rebuildFiller()
         } catch (e: Exception) {
             logger.fail("The configuration is wrong; disabling.", e)
             server.pluginManager.disablePlugin(this)
@@ -102,6 +109,13 @@ class XaliRedeem : JavaPlugin() {
                 }
             }
         }
+        scope.launch {
+            while (isActive) {
+                delay(30.minutes)
+                runCatching { mc.xalitoria.redeem.paper.data.db.repository.PendingRewardRepository.purgeExpired() }
+                    .onFailure { logger.warning("Could not purge expired pending rewards: ${it.message}") }
+            }
+        }
         enableMenu()
 
         val command = RedeemCommand(this)
@@ -128,6 +142,7 @@ class XaliRedeem : JavaPlugin() {
         val newMessages = loadMessages(newConfig.data)
         config = newConfig
         messageConfig = newMessages
+        rebuildFiller()
         applyDebug()
         enableMenu()
         val count = loadVouchers()
@@ -154,7 +169,10 @@ class XaliRedeem : JavaPlugin() {
     private fun enableMenu() {
         val settings = config.data.menu
         if (!settings.enabled) {
-            if (menu != null) logger.info("menu.enabled is off: /redeem lists the vouchers in chat. XaliMenu keeps the menu until the server restarts.")
+            if (menu != null) {
+                menu = null
+                logger.info("menu.enabled is off: /redeem lists the vouchers in chat. XaliMenu keeps the menu until the server restarts.")
+            }
             return
         }
         menu?.let { connected ->

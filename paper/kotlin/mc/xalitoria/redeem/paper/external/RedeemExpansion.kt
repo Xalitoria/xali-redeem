@@ -38,7 +38,7 @@ class RedeemExpansion(private val plugin: XaliRedeem) : PlaceholderExpansion() {
             val line = rest.substringAfterLast('_').toIntOrNull() ?: return null
             if (targetId.startsWith(PendingEntry.PENDING_PREFIX, ignoreCase = true)) {
                 val rewardId = targetId.substring(PendingEntry.PENDING_PREFIX.length).toLongOrNull() ?: return ""
-                val stored = service.pendingById(rewardId) ?: return ""
+                val stored = service.pendingById(rewardId)?.takeIf { offline != null && it.player == offline.uniqueId } ?: return ""
                 return stored.reward.description.getOrNull(line - 1).orEmpty()
             }
             val voucher = service.vouchers[targetId.lowercase()] ?: return ""
@@ -46,7 +46,7 @@ class RedeemExpansion(private val plugin: XaliRedeem) : PlaceholderExpansion() {
         }
         if (rest.startsWith(PendingEntry.PENDING_PREFIX, ignoreCase = true)) {
             val rewardId = rest.substring(PendingEntry.PENDING_PREFIX.length).toLongOrNull() ?: return ""
-            val stored = service.pendingById(rewardId) ?: return ""
+            val stored = service.pendingById(rewardId)?.takeIf { offline != null && it.player == offline.uniqueId } ?: return ""
             val status = if (player != null) service.pendingStatus(player, stored) else Status.Ready
             return when (key) {
                 "name" -> stored.reward.title
