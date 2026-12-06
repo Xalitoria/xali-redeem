@@ -50,6 +50,9 @@ class ConfigFile {
         val messages = YamlFile(dir.resolve("en-us.yml"), MessageConfig.serializer(), ::MessageConfig)
         messages.load()
         messages.save()
+        val messagesText = Files.readString(dir.resolve("en-us.yml"))
+        assertTrue("admin-help:" in messagesText, messagesText)
+        assertTrue("adminHelp:" !in messagesText, messagesText)
         assertEquals("1 hour 5 minutes", messages.data.words.duration(3900))
     }
 

@@ -145,4 +145,16 @@ class HoldingStore {
         HoldingRepository.give(alice, "crate", Int.MAX_VALUE - 5)
         assertEquals(Int.MAX_VALUE, HoldingRepository.give(alice, "crate", 100))
     }
+
+    @Test
+    fun `refund saturates at Int MAX_VALUE instead of overflowing negative`() = run {
+        HoldingRepository.give(alice, "crate", 2)
+        assertIs<Consume.Done>(HoldingRepository.consume(alice, "crate", needsHeld = true, cooldown = 0, max = 0, now = 100L))
+        // Admin tops up to Int.MAX_VALUE while the redemption rolls back.
+        HoldingRepository.give(alice, "crate", Int.MAX_VALUE)
+        HoldingRepository.refund(alice, "crate", needsHeld = true, previousLast = 0L, consumedAt = 100L)
+        val held = HoldingRepository.get(alice, "crate")
+        assertEquals(Int.MAX_VALUE, held.amount)
+        assertEquals(0, held.redeemed)
+    }
 }

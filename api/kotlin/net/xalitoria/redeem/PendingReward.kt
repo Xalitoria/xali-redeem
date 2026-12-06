@@ -45,6 +45,7 @@ class PendingReward internal constructor(
     /** Effective empty inventory slots required when claiming this reward. */
     fun effectiveRequiredSlots(): Int = if (requiredSlots >= 0) requiredSlots else rewardItems.size
 
+    /** Fluent builder for constructing an immutable [PendingReward]. */
     class Builder(private val title: String) {
         private val description = ArrayList<String>()
         private var icon: ItemStack? = null
@@ -58,97 +59,115 @@ class PendingReward internal constructor(
         private var expiresAt: Long = 0L
         private var notify: Boolean = true
 
+        /** Replaces the menu description lines for this reward. */
         fun description(lines: List<String>): Builder {
             description.clear()
             description.addAll(lines)
             return this
         }
 
+        /** Appends a single line to the menu description. */
         fun addDescription(line: String): Builder {
             description.add(line)
             return this
         }
 
+        /** Sets the menu display icon (defensively cloned); null falls back to the first item or a chest. */
         fun icon(item: ItemStack?): Builder {
             this.icon = item?.clone()
             return this
         }
 
+        /** Replaces the Bukkit items granted when claimed (each defensively cloned). */
         fun items(stacks: List<ItemStack>): Builder {
             items.clear()
             for (stack in stacks) items.add(stack.clone())
             return this
         }
 
+        /** Appends a single Bukkit item granted when claimed (defensively cloned). */
         fun addItem(stack: ItemStack): Builder {
             items.add(stack.clone())
             return this
         }
 
+        /** Replaces console commands executed on claim (without a leading slash). */
         fun commands(list: List<String>): Builder {
             commands.clear()
             commands.addAll(list)
             return this
         }
 
+        /** Appends a console command executed on claim (without a leading slash). */
         fun addCommand(command: String): Builder {
             commands.add(command)
             return this
         }
 
+        /** Replaces commands executed by the claiming player on claim. */
         fun playerCommands(list: List<String>): Builder {
             playerCommands.clear()
             playerCommands.addAll(list)
             return this
         }
 
+        /** Appends a command executed by the claiming player on claim. */
         fun addPlayerCommand(command: String): Builder {
             playerCommands.add(command)
             return this
         }
 
+        /** Replaces chat messages sent to the player on claim. */
         fun messages(list: List<String>): Builder {
             messages.clear()
             messages.addAll(list)
             return this
         }
 
+        /** Appends a chat message sent to the player on claim. */
         fun addMessage(message: String): Builder {
             messages.add(message)
             return this
         }
 
+        /** Replaces server-wide broadcast messages sent on claim. */
         fun broadcasts(list: List<String>): Builder {
             broadcasts.clear()
             broadcasts.addAll(list)
             return this
         }
 
+        /** Appends a server-wide broadcast message sent on claim. */
         fun addBroadcast(broadcast: String): Builder {
             broadcasts.add(broadcast)
             return this
         }
 
+        /** Sets the minimum empty inventory slots required to claim (`-1` derives it from the item count). */
         fun requiredSlots(slots: Int): Builder {
             this.requiredSlots = slots
             return this
         }
 
+        /** Sets the optional origin tag shown in admin listings (for example `xalicrates:master`). */
         fun source(tag: String?): Builder {
             this.source = tag
             return this
         }
 
+        /** Sets the expiry timestamp in epoch milliseconds (`0` means no expiration). */
         fun expiresAt(epochMillis: Long): Builder {
             this.expiresAt = epochMillis
             return this
         }
 
+        /** Controls whether an online recipient receives a chat notification when stored. */
         fun notifyPlayer(notify: Boolean): Builder {
             this.notify = notify
             return this
         }
 
+        /** Creates an immutable [PendingReward] snapshot from the configured builder state. */
         fun build(): PendingReward = PendingReward(
             title = title,
             description = Collections.unmodifiableList(ArrayList(description)),
@@ -166,6 +185,7 @@ class PendingReward internal constructor(
     }
 
     companion object {
+        /** Starts a new [Builder] for a pending reward titled [title]. */
         @JvmStatic
         fun builder(title: String): Builder = Builder(title)
     }

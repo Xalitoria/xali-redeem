@@ -29,7 +29,7 @@ class RedeemExpansion(private val plugin: XaliRedeem) : PlaceholderExpansion() {
             "pending" -> return if (offline == null) "0" else service.pendingCount(offline.uniqueId).toString()
             "count" -> return when {
                 offline == null -> "0"
-                player != null -> (service.entries(player).size + service.pendingCount(player.uniqueId)).toString()
+                player != null -> (service.visibleCount(player) + service.pendingCount(player.uniqueId)).toString()
                 else -> service.visibleTo(offline.uniqueId)?.toString().orEmpty()
             }
         }

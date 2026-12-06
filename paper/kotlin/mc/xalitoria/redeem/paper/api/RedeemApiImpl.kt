@@ -27,14 +27,14 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
     override fun giveVoucher(player: UUID, voucherId: String, amount: Int): CompletableFuture<Int> = future {
         val id = voucherId.lowercase()
         val held = HoldingRepository.give(player, id, amount)
-        service.refresh(player)
+        service.refreshHoldings(player)
         held
     }
 
     override fun takeVoucher(player: UUID, voucherId: String, amount: Int): CompletableFuture<Int> = future {
         val id = voucherId.lowercase()
         val taken = HoldingRepository.take(player, id, amount)
-        service.refresh(player)
+        service.refreshHoldings(player)
         taken
     }
 
@@ -75,7 +75,7 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
 
     override fun removePendingReward(player: UUID, rewardId: Long): CompletableFuture<Boolean> = future {
         val removed = PendingRewardRepository.remove(player, rewardId)
-        if (removed) service.refresh(player)
+        if (removed) service.refreshPending(player)
         removed
     }
 

@@ -30,6 +30,7 @@ data class MessageConfig(
     @YamlComment("The units of a time such as \"1 hour 5 minutes\": the words of the language, and what goes between the parts.")
     val words: TimeWords = TimeWords(),
 ) {
+    /** Generic command, help, reload, and error templates. */
     @Serializable
     data class Commands(
         @SerialName("no-permission")
@@ -55,6 +56,7 @@ data class MessageConfig(
             &d/{label} &r<voucher> &7- redeem a voucher
         """.trimIndent(),
         @YamlComment("Placeholders: {label}")
+        @SerialName("admin-help")
         private val adminHelp: String = """
             &d/{label} &radmin give <player> <voucher> [amount] &7- give a player vouchers
             &d/{label} &radmin take <player> <voucher> [amount] &7- take vouchers away
@@ -88,6 +90,7 @@ data class MessageConfig(
         fun voucherError(filler: SafeFiller, reason: String): String = filler.fill(voucherError, "reason" to reason)
     }
 
+    /** Voucher redemption and pending-reward claim templates. */
     @Serializable
     data class Redeem(
         @YamlComment("Placeholders: {voucher}")
@@ -180,6 +183,7 @@ data class MessageConfig(
         }
     }
 
+    /** Chat `/redeem list` paging and row templates. */
     @Serializable
     data class Listing(
         @YamlComment("Placeholders: {previous_page}, {current_page}, {next_page}, {last_page}, {per_page}, {elements}, {command} (for page buttons)")
@@ -195,6 +199,7 @@ data class MessageConfig(
             filler.fillExcept(entry, setOf("voucher", "status"), "voucher" to name, "amount" to held, "status" to status)
     }
 
+    /** Administrator command feedback templates. */
     @Serializable
     data class Admin(
         @YamlComment("Placeholders: {menus}")

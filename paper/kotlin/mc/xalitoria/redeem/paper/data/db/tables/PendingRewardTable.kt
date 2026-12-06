@@ -8,7 +8,7 @@ import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
  * Each row is claimed at most once via an atomic guarded update (`claimed = false -> true`).
  */
 object PendingRewardTable : LongIdTable(DatabaseManager.tableName("pending")) {
-    val player = uuid("player").index()
+    val player = uuid("player")
     val origin = varchar("source", 128).nullable()
     val title = varchar("title", 256)
     val description = text("description")
@@ -23,4 +23,10 @@ object PendingRewardTable : LongIdTable(DatabaseManager.tableName("pending")) {
     val expiresAt = long("expires_at").default(0L)
     val claimed = bool("claimed").default(false)
     val claimedAt = long("claimed_at").default(0L)
+
+    init {
+        index(false, player, claimed, id)
+        index(false, claimed, claimedAt)
+        index(false, claimed, expiresAt)
+    }
 }

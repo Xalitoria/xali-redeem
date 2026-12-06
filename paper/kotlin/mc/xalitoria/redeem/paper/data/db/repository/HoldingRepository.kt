@@ -33,11 +33,12 @@ object HoldingRepository {
             .where { (HoldingTable.player eq player.toKotlinUuid()) and (HoldingTable.voucher eq voucher) }
             .singleOrNull()?.toHolding()
 
-    /** Everything [player] has, by voucher. */
-    suspend fun of(player: UUID): Map<String, Holding> = dbTransaction {
+    internal fun JdbcTransaction.of0(player: UUID): Map<String, Holding> =
         HoldingTable.selectAll().where { HoldingTable.player eq player.toKotlinUuid() }
             .associate { it[HoldingTable.voucher] to it.toHolding() }
-    }
+
+    /** Everything [player] has, by voucher. */
+    suspend fun of(player: UUID): Map<String, Holding> = dbTransaction { of0(player) }
 
     suspend fun get(player: UUID, voucher: String): Holding = dbTransaction { read(player, voucher) ?: Holding.NONE }
 
@@ -46,18 +47,43 @@ object HoldingRepository {
         require(amount >= 1) { "amount must be at least 1" }
         return dbTransaction {
             val id = player.toKotlinUuid()
-            ensure(player, voucher)
             val updated = HoldingTable.update({
                 (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount lessEq Int.MAX_VALUE - amount)
             }) {
                 it[HoldingTable.amount] = HoldingTable.amount + amount
             }
             if (updated == 0) {
-                HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
-                    it[HoldingTable.amount] = Int.MAX_VALUE
+                val exists = !HoldingTable.select(HoldingTable.player)
+                    .where { (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }
+                    .limit(1).empty()
+                if (exists) {
+                    HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
+                        it[HoldingTable.amount] = Int.MAX_VALUE
+                    }
+                    return@dbTransaction Int.MAX_VALUE
+                }
+                val inserted = HoldingTable.insertIgnore {
+                    it[HoldingTable.player] = id
+                    it[HoldingTable.voucher] = voucher
+                    it[HoldingTable.amount] = amount
+                }
+                if (inserted.insertedCount > 0) return@dbTransaction amount
+                // Another server inserted concurrently; retry saturating add.
+                val retried = HoldingTable.update({
+                    (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount lessEq Int.MAX_VALUE - amount)
+                }) {
+                    it[HoldingTable.amount] = HoldingTable.amount + amount
+                }
+                if (retried == 0) {
+                    HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
+                        it[HoldingTable.amount] = Int.MAX_VALUE
+                    }
+                    return@dbTransaction Int.MAX_VALUE
                 }
             }
-            read(player, voucher)!!.amount
+            HoldingTable.select(HoldingTable.amount)
+                .where { (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }
+                .single()[HoldingTable.amount]
         }
     }
 
@@ -86,8 +112,20 @@ object HoldingRepository {
      */
     suspend fun consume(player: UUID, voucher: String, needsHeld: Boolean, cooldown: Long, max: Int, now: Long): Consume = dbTransaction {
         val id = player.toKotlinUuid()
-        ensure(player, voucher)
-        val before = read(player, voucher) ?: Holding.NONE
+        val before = read(player, voucher)
+        if (before == null) {
+            if (needsHeld) return@dbTransaction Consume.NoneHeld
+            // Free voucher's first redemption: insert directly without polluting the table with an empty (0, 0, 0) row first.
+            val inserted = HoldingTable.insertIgnore {
+                it[HoldingTable.player] = id
+                it[HoldingTable.voucher] = voucher
+                it[HoldingTable.amount] = 0
+                it[HoldingTable.redeemed] = 1
+                it[HoldingTable.last] = now
+            }
+            if (inserted.insertedCount > 0) return@dbTransaction Consume.Done(0L)
+        }
+        val priorLast = (before ?: read(player, voucher) ?: Holding.NONE).last
         val need = if (needsHeld) 1 else 0
         var where = (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount greaterEq need)
         if (max > 0) where = where and (HoldingTable.redeemed less max)
@@ -97,7 +135,7 @@ object HoldingRepository {
             it[HoldingTable.redeemed] = HoldingTable.redeemed + 1
             it[HoldingTable.last] = now
         }
-        if (used > 0) return@dbTransaction Consume.Done(before.last)
+        if (used > 0) return@dbTransaction Consume.Done(priorLast)
 
         // Refused: say why, from what is there now (another server may have changed it since the read above).
         val held = read(player, voucher) ?: Holding.NONE
@@ -115,12 +153,38 @@ object HoldingRepository {
     suspend fun refund(player: UUID, voucher: String, needsHeld: Boolean, previousLast: Long, consumedAt: Long? = null) {
         dbTransaction {
             val id = player.toKotlinUuid()
-            val updated = HoldingTable.update({
-                (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.redeemed greaterEq 1)
-            }) {
-                if (needsHeld) it[HoldingTable.amount] = HoldingTable.amount + 1
-                it[HoldingTable.redeemed] = HoldingTable.redeemed - 1
-                if (consumedAt == null) it[HoldingTable.last] = previousLast
+            val updated = if (needsHeld) {
+                val incremented = HoldingTable.update({
+                    (HoldingTable.player eq id) and
+                        (HoldingTable.voucher eq voucher) and
+                        (HoldingTable.redeemed greaterEq 1) and
+                        (HoldingTable.amount lessEq Int.MAX_VALUE - 1)
+                }) {
+                    it[HoldingTable.amount] = HoldingTable.amount + 1
+                    it[HoldingTable.redeemed] = HoldingTable.redeemed - 1
+                    if (consumedAt == null) it[HoldingTable.last] = previousLast
+                }
+                if (incremented > 0) {
+                    incremented
+                } else {
+                    // Saturate at Int.MAX_VALUE without losing the atomic redeemed decrement.
+                    HoldingTable.update({
+                        (HoldingTable.player eq id) and
+                            (HoldingTable.voucher eq voucher) and
+                            (HoldingTable.redeemed greaterEq 1) and
+                            (HoldingTable.amount eq Int.MAX_VALUE)
+                    }) {
+                        it[HoldingTable.redeemed] = HoldingTable.redeemed - 1
+                        if (consumedAt == null) it[HoldingTable.last] = previousLast
+                    }
+                }
+            } else {
+                HoldingTable.update({
+                    (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.redeemed greaterEq 1)
+                }) {
+                    it[HoldingTable.redeemed] = HoldingTable.redeemed - 1
+                    if (consumedAt == null) it[HoldingTable.last] = previousLast
+                }
             }
             if (updated > 0 && consumedAt != null) {
                 HoldingTable.update({

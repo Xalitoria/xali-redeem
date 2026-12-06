@@ -77,7 +77,11 @@ sealed interface Condition {
         val invert: Boolean = false,
         override val message: String? = null,
     ) : Condition {
-        override fun test(player: Player): Boolean = worlds.any { it.equals(player.world.name, ignoreCase = true) } != invert
+        private val lowerWorlds: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            worlds.mapTo(HashSet(worlds.size * 2)) { it.lowercase() }
+        }
+
+        override fun test(player: Player): Boolean = (player.world.name.lowercase() in lowerWorlds) != invert
 
         override fun validate() = require(worlds.isNotEmpty()) { "world: worlds needs at least one world" }
     }
@@ -89,7 +93,9 @@ sealed interface Condition {
         val min: String,
         override val message: String? = null,
     ) : Condition {
-        private val millis: Long get() = parseDuration("playtime: min", min).inWholeMilliseconds
+        private val millis: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            parseDuration("playtime: min", min).inWholeMilliseconds
+        }
 
         override fun test(player: Player): Boolean = player.getStatistic(Statistic.PLAY_ONE_MINUTE) * TICK_MILLIS >= millis
 
@@ -116,7 +122,14 @@ sealed interface Condition {
         val expected: String,
         override val message: String? = null,
     ) : Condition {
-        override fun test(player: Player): Boolean = compare(PlaceholderAPI.setPlaceholders(player, value), operator, PlaceholderAPI.setPlaceholders(player, expected))
+        private val valueHasPlaceholder: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { '%' in value }
+        private val expectedHasPlaceholder: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { '%' in expected }
+
+        override fun test(player: Player): Boolean {
+            val left = if (valueHasPlaceholder) PlaceholderAPI.setPlaceholders(player, value) else value
+            val right = if (expectedHasPlaceholder) PlaceholderAPI.setPlaceholders(player, expected) else expected
+            return compare(left, operator, right)
+        }
 
         override fun validate() = require(operator in OPERATORS) { "placeholder: operator '$operator' is not one of: ${OPERATORS.joinToString(" ")}" }
 

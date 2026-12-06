@@ -55,9 +55,11 @@ interface XaliRedeemApi {
     fun openMenu(player: Player): Boolean
 
     companion object {
+        /** Returns the registered [XaliRedeemApi] service, or null if XaliRedeem is not enabled. */
         @JvmStatic
         fun find(): XaliRedeemApi? = Bukkit.getServicesManager().load(XaliRedeemApi::class.java)
 
+        /** Returns the registered [XaliRedeemApi] service, throwing if XaliRedeem is not enabled. */
         @JvmStatic
         fun get(): XaliRedeemApi = find()
             ?: error("XaliRedeem is not enabled; add it as a dependency of your plugin")

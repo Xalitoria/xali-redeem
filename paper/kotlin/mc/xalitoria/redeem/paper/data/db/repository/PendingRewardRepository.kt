@@ -13,6 +13,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -57,9 +58,13 @@ data class PendingRecord(
             .source(source)
             .expiresAt(expiresAt)
         iconBytes?.let { bytes ->
-            runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull()?.let { builder.icon(it) }
+            if (PendingRewardRepository.isSafeItemBytes(bytes)) {
+                runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull()?.let { builder.icon(it) }
+            }
         }
-        val items = itemBytes.mapNotNull { bytes -> runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull() }
+        val items = itemBytes.mapNotNull { bytes ->
+            if (PendingRewardRepository.isSafeItemBytes(bytes)) runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull() else null
+        }
         builder.items(items)
         return StoredReward(id, player, builder.build(), createdAt)
     }
@@ -103,14 +108,42 @@ object PendingRewardRepository {
         return out.toByteArray()
     }
 
+    private const val MAX_ITEMS_PER_REWARD = 64
+    private const val MAX_ITEM_BYTES = 256 * 1024
+    private const val MAX_UNCOMPRESSED_ITEM_BYTES = 1024 * 1024
+
+    internal fun isSafeItemBytes(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > MAX_ITEM_BYTES) return false
+        if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+            return runCatching {
+                java.util.zip.GZIPInputStream(ByteArrayInputStream(bytes)).use { gz ->
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = gz.read(buf)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_UNCOMPRESSED_ITEM_BYTES) return false
+                    }
+                    true
+                }
+            }.getOrDefault(false)
+        }
+        return true
+    }
+
     internal fun decodeItems(bytes: ByteArray): List<ByteArray> {
         if (bytes.isEmpty()) return []
         DataInputStream(ByteArrayInputStream(bytes)).use { data ->
-            val count = data.readInt().coerceAtLeast(0)
+            val count = data.readInt()
+            require(count in 0..MAX_ITEMS_PER_REWARD) { "Invalid item count $count in pending reward payload" }
             val result = ArrayList<ByteArray>(count)
+            var total = 0
             repeat(count) {
                 val len = data.readInt()
-                require(len >= 0) { "Negative item length in pending reward payload" }
+                require(len in 0..MAX_ITEM_BYTES) { "Invalid item length $len in pending reward payload" }
+                total += len
+                require(total <= MAX_ITEMS_PER_REWARD * MAX_ITEM_BYTES) { "Pending reward payload exceeds maximum size" }
                 val buf = ByteArray(len)
                 data.readFully(buf)
                 result.add(buf)
@@ -161,7 +194,7 @@ object PendingRewardRepository {
         }.value
     }
 
-    suspend fun listUnclaimed(player: UUID, now: Long = System.currentTimeMillis()): List<PendingRecord> = dbTransaction {
+    internal fun JdbcTransaction.listUnclaimed0(player: UUID, now: Long): List<PendingRecord> =
         PendingRewardTable.selectAll()
             .where {
                 (PendingRewardTable.player eq player.toKotlinUuid()) and
@@ -170,12 +203,28 @@ object PendingRewardRepository {
             }
             .orderBy(PendingRewardTable.id, SortOrder.ASC)
             .map { it.toRecord() }
+
+    suspend fun listUnclaimed(player: UUID, now: Long = System.currentTimeMillis()): List<PendingRecord> = dbTransaction {
+        listUnclaimed0(player, now)
     }
 
     suspend fun get(player: UUID, id: Long): PendingRecord? = dbTransaction {
         PendingRewardTable.selectAll()
             .where { (PendingRewardTable.id eq id) and (PendingRewardTable.player eq player.toKotlinUuid()) }
             .singleOrNull()?.toRecord()
+    }
+
+    /** Atomically marks [id] as claimed if it belongs to [player], is unclaimed, and is not expired. Returns true when claimed. */
+    suspend fun claimId(player: UUID, id: Long, now: Long = System.currentTimeMillis()): Boolean = dbTransaction {
+        PendingRewardTable.update({
+            (PendingRewardTable.id eq id) and
+                (PendingRewardTable.player eq player.toKotlinUuid()) and
+                (PendingRewardTable.claimed eq false) and
+                ((PendingRewardTable.expiresAt eq 0L) or (PendingRewardTable.expiresAt greater now))
+        }) {
+            it[claimed] = true
+            it[claimedAt] = now
+        } > 0
     }
 
     /** Atomically marks [id] as claimed if it belongs to [player], is unclaimed, and is not expired. */
@@ -215,12 +264,15 @@ object PendingRewardRepository {
     /** Grace window after claiming before a claimed row may be purged, so an in-flight rollback is never deleted out from under it. */
     const val CLAIMED_GRACE_MILLIS = 10 * 60 * 1_000L
 
-    /** Deletes claimed rows past [claimedGraceMillis] and expired unclaimed rows older than [now]. */
+    /** Deletes claimed rows past [claimedGraceMillis] and expired unclaimed rows older than [now] using separate indexed deletes. */
     suspend fun purgeExpired(now: Long = System.currentTimeMillis(), claimedGraceMillis: Long = CLAIMED_GRACE_MILLIS): Int = dbTransaction {
         val cutoff = (now - claimedGraceMillis.coerceAtLeast(0L)).coerceAtLeast(0L)
-        PendingRewardTable.deleteWhere {
-            ((PendingRewardTable.claimed eq true) and (PendingRewardTable.claimedAt lessEq cutoff)) or
-                ((PendingRewardTable.claimed eq false) and (PendingRewardTable.expiresAt greater 0L) and (PendingRewardTable.expiresAt lessEq now))
+        val purgedClaimed = PendingRewardTable.deleteWhere {
+            (PendingRewardTable.claimed eq true) and (PendingRewardTable.claimedAt lessEq cutoff)
         }
+        val purgedExpired = PendingRewardTable.deleteWhere {
+            (PendingRewardTable.claimed eq false) and (PendingRewardTable.expiresAt greater 0L) and (PendingRewardTable.expiresAt lessEq now)
+        }
+        purgedClaimed + purgedExpired
     }
 }

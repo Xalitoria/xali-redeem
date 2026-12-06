@@ -301,6 +301,7 @@ What they cannot show (the plugin on a Folia server with XaliMenu, a player clic
 
 ## See also
 
+- [Public API Wiki](wiki/Public-API.md) — `XaliRedeemApi` and `PendingReward` examples
 - [XaliMenu](../menu/README.md) — the menus, catalogs and actions XaliRedeem registers
 - [XaliVote](../vote/README.md) and [XaliRefer](../refer/README.md) — plugins that can hand out vouchers
 - [Gradle plugin](../xali-gradle/README.md) — descriptors and library loading

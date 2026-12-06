@@ -5,6 +5,7 @@ import com.xalitoria.util.config.DatabaseConfig
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Root `config.yml` model for XaliRedeem. */
 @Serializable
 data class MainConfig(
     val debug: Boolean = false,
@@ -23,6 +24,7 @@ data class MainConfig(
         mysql = DatabaseConfig.Mysql(database = "xaliredeem"),
     ),
 ) {
+    /** XaliMenu voucher-menu settings. */
     @Serializable
     data class Menu(
         @YamlComment("Use XaliMenu for the voucher menu. Turning this on while the server runs needs /xmenu reload to read the menu.")

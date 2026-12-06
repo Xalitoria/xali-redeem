@@ -110,13 +110,45 @@ class MenuHook(private val plugin: XaliRedeem) {
             val rewardId = id.removePrefix("pending/").toLongOrNull() ?: return null
             val stored = plugin.service.pendingById(rewardId) ?: return null
             val icon = stored.reward.icon ?: stored.reward.items.firstOrNull() ?: ItemStack(Material.CHEST)
-            return icon.clone()
+            return icon.clone().also(::stripDisplayPdc)
+        }
+
+        private fun stripDisplayPdc(stack: ItemStack, depth: Int = 0) {
+            if (stack.isEmpty || depth > 3) return
+            val meta = stack.itemMeta ?: return
+            val pdc = meta.persistentDataContainer
+            for (key in pdc.keys.toList()) pdc.remove(key)
+            when (meta) {
+                is org.bukkit.inventory.meta.BundleMeta -> {
+                    meta.setItems(meta.items.map { it.clone().also { c -> stripDisplayPdc(c, depth + 1) } })
+                }
+                is org.bukkit.inventory.meta.BlockStateMeta -> {
+                    if (meta.hasBlockState()) {
+                        val state = meta.blockState
+                        if (state is org.bukkit.inventory.BlockInventoryHolder) {
+                            val inv = state.inventory
+                            for (i in 0 until inv.size) {
+                                val inner = inv.getItem(i) ?: continue
+                                if (inner.isEmpty) continue
+                                inv.setItem(i, inner.clone().also { stripDisplayPdc(it, depth + 1) })
+                            }
+                            meta.blockState = state
+                        }
+                    }
+                }
+            }
+            stack.itemMeta = meta
         }
     }
 
     /** `{ type = "xaliredeem:redeem", voucher = "{id}" }`: redeems the voucher or pending reward, and draws the menu again. */
     private class RedeemAction(private val plugin: XaliRedeem, private val voucher: String) : Action {
         override fun run(ctx: MenuContext) {
+            if (!ctx.player.hasPermission(mc.xalitoria.redeem.paper.data.constants.Permissions.USE)) {
+                ctx.player.sendMessage(ctx.component(plugin.messageConfig.data.commands.noPermission))
+                ctx.abort()
+                return
+            }
             plugin.service.redeem(ctx.player, ctx.parse(voucher)) { ctx.refresh() }
         }
     }

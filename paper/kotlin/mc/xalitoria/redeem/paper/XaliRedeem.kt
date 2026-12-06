@@ -10,6 +10,7 @@ import com.xalitoria.util.message.*
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -31,6 +32,7 @@ import org.bukkit.plugin.ServicePriority
 import org.bukkit.plugin.java.JavaPlugin
 import kotlin.time.Duration.Companion.minutes
 
+/** Paper/Folia entry point for XaliRedeem: loads vouchers and pending rewards, registers commands, hooks XaliMenu/PlaceholderAPI, and exposes [XaliRedeemApi]. */
 class XaliRedeem : JavaPlugin() {
     lateinit var config: YamlFile<MainConfig>
         private set
@@ -128,7 +130,15 @@ class XaliRedeem : JavaPlugin() {
     override fun onDisable() {
         server.servicesManager.unregisterAll(this)
         expansion?.unregister()
-        if (::scope.isInitialized) scope.cancel("XaliRedeem is disabling")
+        if (::scope.isInitialized) {
+            scope.cancel("XaliRedeem is disabling")
+            // Let any in-flight NonCancellable DB refunds/unclaims finish before closing the pool.
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+                }
+            }
+        }
         DatabaseManager.close()
     }
 
