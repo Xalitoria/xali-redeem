@@ -280,7 +280,7 @@ class RedeemCommand(private val plugin: XaliRedeem) {
 
     private fun openFor(sender: CommandSender, name: String) {
         val player = plugin.server.getPlayerExact(name) ?: return run { sender fail msg.admin.notOnline(plugin.filler, name) }
-        if (plugin.menu == null) return run { sender fail msg.commands.menuOff }
+        if (plugin.menu == null || !plugin.config.data.menu.enabled) return run { sender fail msg.commands.menuOff }
         openMenu(player, listInstead = true)
         sender send msg.admin.opened(plugin.filler, player.name)
     }

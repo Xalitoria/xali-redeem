@@ -40,11 +40,12 @@ class MenuHook(private val plugin: XaliRedeem) {
      */
     private fun idOf(name: String): String? = if (name in api.menus) name else api.menuId(plugin, ShippedMenus.current(name))
 
-    /** Whether the menu exists, which it doesn't until XaliMenu has read its folders. */
-    fun hasMenu(): Boolean = idOf(plugin.config.data.menu.name) != null
+    /** Whether the menu is enabled and exists, which it doesn't until XaliMenu has read its folders. */
+    fun hasMenu(): Boolean = plugin.config.data.menu.enabled && idOf(plugin.config.data.menu.name) != null
 
-    /** Opens the menu for [player] on their next tick; false if there is no such menu. */
+    /** Opens the menu for [player] on their next tick; false if menus are off or there is no such menu. */
     fun open(player: Player): Boolean {
+        if (!plugin.config.data.menu.enabled) return false
         val id = idOf(plugin.config.data.menu.name) ?: return false
         api.open(player, id)
         return true

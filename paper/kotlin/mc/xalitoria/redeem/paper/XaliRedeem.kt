@@ -180,7 +180,6 @@ class XaliRedeem : JavaPlugin() {
         val settings = config.data.menu
         if (!settings.enabled) {
             if (menu != null) {
-                menu = null
                 logger.info("menu.enabled is off: /redeem lists the vouchers in chat. XaliMenu keeps the menu until the server restarts.")
             }
             return
