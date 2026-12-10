@@ -77,21 +77,23 @@ XaliRedeem consists of two Gradle subprojects defined in [build.gradle.kts](http
 
 | Gradle Path | Maven Coordinates | Purpose |
 |---|---|---|
-| `:redeem:api` | `net.xalitoria.redeem:api` | Public Java/Bukkit API (`XaliRedeemApi`, `PendingReward`, `StoredReward`), shaded into the Paper plugin jar. |
-| `:redeem:paper` | `mc.xalitoria.redeem.paper` | Paper/Folia plugin (`xali-redeem-<version>-paper.jar`). |
+| `:api` | `net.xalitoria.redeem:api` | Public Java/Bukkit API (`XaliRedeemApi`, `PendingReward`, `StoredReward`), shaded into the Paper plugin jar. |
+| `:paper` | `mc.xalitoria.redeem.paper` | Paper/Folia plugin (`xali-redeem-<version>-paper.jar`). |
 
-Run Gradle from the Xali workspace root with Java 25:
+Clone the repository and build with Java 25:
 
 ```console
-user $ ./gradlew :redeem:paper:shadowJar
+user $ git clone https://github.com/Xalitoria/xali-redeem.git
+user $ cd xali-redeem
+user $ ./gradlew :paper:shadowJar
 ```
 
-Copy `build/libs/redeem/xali-redeem-<version>-paper.jar` into your server's `plugins/` folder.
+Copy `paper/build/libs/xali-redeem-<version>-paper.jar` into your server's `plugins/` folder.
 
 To run the unit test suite (strict voucher file parsing, condition comparisons, message templates, and SQLite concurrency/race-condition tests):
 
 ```console
-user $ ./gradlew :redeem:paper:test
+user $ ./gradlew test
 ```
 
 ## Removal
