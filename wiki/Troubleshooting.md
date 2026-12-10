@@ -1,18 +1,20 @@
 # Troubleshooting
 
-Enable verbose logging with `/redeem admin debug` (or `debug: true` in `plugins/XaliRedeem/config.yml`) to trace database connections, voucher loading, menu opening, and reward delivery.
+Quick answers and fixes for common XaliRedeem problems on Paper and Folia.
 
-## Full Inventory Blocks Claiming or Drops Items
+> [!TIP]
+> Turn on extra troubleshooting logs live with `/redeem admin debug` (or set `debug: true` in `plugins/XaliRedeem/config.yml`) to trace database connections, voucher loading, menu opening, and reward delivery.
 
-**Problem**: Claiming fails with `You need X free inventory slots...`, or a static voucher drops items on the ground.
+## Inventory and Claiming
 
-**Cause**:
-- Pending rewards default to `requiredSlots = -1`, requiring one empty main-inventory slot per stored stack (armor and off-hand slots do not count).
-- Static vouchers only check inventory space when an `inventory-space` condition is configured; otherwise excess items drop at the player's feet.
+### Full Inventory Blocks Claiming or Drops Items
 
-**Fix**:
-1. Clear enough main-inventory slots and click the reward again (or run `/redeem all`).
-2. Add an `inventory-space` condition matching the stack count in `rewards.items`:
+**Why this happens:** By default, pending rewards automatically count how many empty main-inventory slots they need using each item's normal stack size. For example, 64 ender pearls need 4 slots, and armor or off-hand slots do not count. Static vouchers only check free slots when you add an `inventory-space` condition; otherwise extra items drop at the player's feet.
+
+**How to fix it:**
+
+1. Free up enough main-inventory slots and click the reward again (or run `/redeem all`).
+2. Add an `inventory-space` condition matching the slots your `rewards.items` need:
 
    **File:** `plugins/XaliRedeem/vouchers/<name>.yml`
    ```yaml
@@ -20,17 +22,25 @@ Enable verbose logging with `/redeem admin debug` (or `debug: true` in `plugins/
      - type: inventory-space
        slots: 3
    ```
-3. If `...could not be redeemed and was given back to you` appears, the inventory filled (or a condition changed) between click and delivery; the voucher was refunded automatically.
 
-## `/redeem` Opens Chat List Instead of GUI
+3. If you see `...could not be redeemed and was given back to you`, your inventory filled (or a condition changed) right before delivery started — your voucher was refunded automatically.
 
-**Problem**: `/redeem` prints vouchers in chat, or `/redeem menu` prints `The voucher menu is not turned on; use /redeem list.`
+### Pending Reward Fails to Load or Loses Items
 
-**Cause**: `menu.enabled` is `false`, XaliMenu (or PlaceholderAPI) is missing/disabled, `menu.name` is not loaded in XaliMenu, or `menu.enabled` was turned on live without reloading XaliMenu.
+**Why this happens:** XaliRedeem enforces size limits when reading stored pending rewards (not when saving them). A reward allows up to `64` items, `256 KiB` serialized per item, `1 MiB` uncompressed **per gzip-compressed item**, and `16 MiB` total. Servers downgraded to an older Minecraft version also cannot read newer item formats.
 
-**Fix**:
-1. Run `/plugins` and confirm both **XaliMenu** (0.8.0+) and **PlaceholderAPI** are enabled.
-2. Verify `plugins/XaliRedeem/config.yml`:
+**How to fix it:** Keep every server sharing a database on the same Minecraft version, and avoid deeply nested shulkers or huge written books in pending rewards. Inspect waiting entries with `/redeem admin pending <player>`, or remove broken rows through the [Public API](Public-API) (`removePendingReward`).
+
+## Menus and XaliMenu
+
+### `/redeem` Opens the Chat List Instead of the GUI
+
+**Why this happens:** `menu.enabled` is `false`, XaliMenu or PlaceholderAPI is missing, `menu.name` is not loaded in XaliMenu, or `menu.enabled` was turned on without reloading XaliMenu.
+
+**How to fix it:**
+
+1. Run `/plugins` and confirm both **[XaliMenu](https://wiki.xalitoria.com/xali-menu/)** (`0.8.0+`) and **PlaceholderAPI** are enabled.
+2. Check `plugins/XaliRedeem/config.yml`:
 
    **File:** `plugins/XaliRedeem/config.yml`
    ```yaml
@@ -39,73 +49,76 @@ Enable verbose logging with `/redeem admin debug` (or `debug: true` in `plugins/
      name: xaliredeem:vouchers
      write-menu: true
    ```
-3. Reload both plugins (or restart):
+
+3. Reload both plugins (or restart the server):
+
    ```text
    /redeem admin reload
    /xmenu reload
    ```
 
-## Outdated Menu or Legacy `redeem.conf` Warning
+### Outdated Menu or Legacy `redeem.conf` Warning
 
-**Problem**: Startup warns about `plugins/XaliMenu/menus/redeem.conf` (`layout and legend became matrix`), or the menu lacks newer features such as pending rewards.
+**Why this happens:** XaliRedeem never overwrites an existing menu file, and older versions wrote `redeem.conf` into XaliMenu's folder instead of `plugins/XaliRedeem/menus/vouchers.conf`.
 
-**Cause**: XaliRedeem never overwrites an existing menu file, and older versions wrote `redeem.conf` in XaliMenu's folder instead of `plugins/XaliRedeem/menus/vouchers.conf`.
+**How to fix it:**
 
-**Fix**:
-- Migrate from `redeem.conf`: set `menu.name: xaliredeem:vouchers` in `plugins/XaliRedeem/config.yml`, delete `plugins/XaliMenu/menus/redeem.conf`, and run `/redeem admin reload` and `/xmenu reload`.
-- Reset `vouchers.conf` to the latest shipped version (old file backed up as `vouchers.conf.bak`):
+- **Migrating from `redeem.conf`:** Set `menu.name: xaliredeem:vouchers` in `plugins/XaliRedeem/config.yml`, delete `plugins/XaliMenu/menus/redeem.conf`, and run `/redeem admin reload` and `/xmenu reload`.
+- **Resetting `vouchers.conf`:** Restore the latest default menu (your edited file is backed up as `vouchers.conf.bak`):
+
   ```text
   /redeem admin menus reset vouchers
   ```
 
-## Voucher File Not Loading
+## Vouchers and Config Files
 
-**Problem**: Console prints `Voucher not loaded, <file>.yml: ...` on startup or reload.
+### Voucher File Does Not Load
 
-**Cause**:
-- Misspelled or unknown key (strict YAML parsing; check [Vouchers and Conditions](Vouchers-and-Conditions)—note there is no `sound` key in `rewards`).
-- Invalid filename (must match `[a-z0-9_-]{1,64}`) or reserved ID (`list`, `menu`, `help`, `admin`, `give`, `take`, `reload`, `all`).
-- `type: placeholder` condition used while PlaceholderAPI is not enabled.
-- Invalid Bukkit material, `amount` outside `1`–`2304`, `inventory-space.slots` outside `1`–`36`, or invalid duration syntax.
+**Why this happens:** Console prints `Voucher not loaded, <file>.yml: ...` because XaliRedeem checks every voucher file strictly. Common causes:
 
-**Fix**: Correct the reported key in `plugins/XaliRedeem/vouchers/<name>.yml` and run `/redeem admin reload`.
+- A misspelled or unknown key (remember `rewards` has no `sound` key).
+- An invalid filename (only lowercase letters, numbers, `_`, and `-`, up to 64 characters) or a reserved name (`list`, `menu`, `help`, `admin`, `give`, `take`, `reload`, `all`).
+- A `type: placeholder` condition used without PlaceholderAPI installed.
+- An invalid material name, an `amount` outside `1`–`2304`, `inventory-space.slots` outside `1`–`36`, or a bad duration format.
 
-## Database Connection or Schema Failure
+**How to fix it:** Fix the reported key or value in `plugins/XaliRedeem/vouchers/<name>.yml` (see [Vouchers and Conditions](Vouchers-and-Conditions)) and run:
 
-**Problem**: XaliRedeem disables on startup with `Failed to connect to the database; disabling.`
+```text
+/redeem admin reload
+```
 
-**Cause**:
-- `database.type: mysql` used against MariaDB 11 (MySQL Connector/J fails on MariaDB 11 metadata).
-- Invalid `database.table-prefix` (allowed characters: `[A-Za-z0-9_]*`).
-- Wrong host, port, credentials, SSL setting, firewall, or missing `CREATE`, `ALTER`, `INDEX`, `SELECT`, `INSERT`, `UPDATE`, `DELETE` privileges.
+## Database
 
-**Fix**:
-1. For MariaDB, set `type: mariadb` in `plugins/XaliRedeem/config.yml`:
+### XaliRedeem Fails to Connect and Disables on Startup
+
+**Why this happens:** MariaDB 11+ was set to `database.type: mysql`, or `database.table-prefix` uses invalid characters (only letters, numbers, and underscores are allowed). Your host, port, login details, SSL setting, firewall, or database user permissions may also be wrong.
+
+**How to fix it:**
+
+1. For MariaDB servers, always use `type: mariadb` in `plugins/XaliRedeem/config.yml`:
+
+   **File:** `plugins/XaliRedeem/config.yml`
    ```yaml
    database:
      type: mariadb
    ```
-2. Verify connection details and privileges, then perform a full server restart (`/redeem admin reload` does not reopen the database pool).
 
-## Pending Reward Fails to Decode or Loses Items
+2. Double-check your host, port, credentials, and SQL user permissions (`CREATE`, `ALTER`, `INDEX`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`), then do a full server restart (`/redeem admin reload` does not reopen the database connection).
 
-**Problem**: Console logs `Failed to decode pending reward #<id>`, or a claimed reward delivers fewer items than expected.
+## Placeholders and Formatting
 
-**Cause**: Pending items use `ItemStack.serializeAsBytes()`. Decoding fails if an entry exceeds limits (`> 64` items, `> 256 KiB` per item, or `> 1 MiB` uncompressed GZIP payload) or if the server was downgraded to an older Minecraft version.
+### Placeholders Show Literally, Stay Blank, or Lose Colors
 
-**Fix**: Keep servers sharing a database on the same Minecraft version, avoid deeply nested shulker/book NBT in pending rewards, and inspect or remove affected rows using `/redeem admin pending <player>` (or `XaliRedeemApi.removePendingReward`).
+**Why this happens:** PlaceholderAPI is missing, or an old pre-0.7 language file still uses numbered `{0}` placeholders. It can also happen if an offline lookup has not finished loading yet, or a custom menu used `{name}` instead of `%xredeem_name_{id}%`.
 
-## Placeholders Show Literally, Stay Blank, or Lose Colors
+**How to fix it:**
 
-**Problem**: Menu items display `%xredeem_...%` literally, messages print `{0}`, offline lookups return blank, or custom menus lose colors.
+- **Literal `%xredeem_...%`:** Make sure **PlaceholderAPI** is enabled and `xredeem` appears in `/papi list`.
+- **Literal `{0}` or `{1}`:** Rename your old `plugins/XaliRedeem/language/en-us.yml` and run `/redeem admin reload` to generate fresh named placeholders. See [Placeholders](Placeholders#language-file-placeholders).
+- **Blank offline values:** The first offline lookup loads in the background and returns empty until ready; later lookups return the cached value (refreshed every 30 seconds). `%xredeem_pending%` and `pending:<id>` work for online players only.
+- **Missing colors in custom XaliMenu menus:** XaliMenu strips color codes from catalog fields like `{name}`. Use PlaceholderAPI tags instead:
 
-**Fix**:
-- **Literal `%xredeem_...%`**: Confirm PlaceholderAPI is enabled and `xredeem` appears in `/papi list`.
-- **Literal `{0}` / `{1}`**: Rename `plugins/XaliRedeem/language/en-us.yml` (legacy `0.6` format) and run `/redeem admin reload` to generate named `SafeFiller` placeholders. See [Placeholders](Placeholders#language-file-placeholders-safefiller).
-- **Blank offline value**: The first offline lookup triggers an async DB read and returns `""` until complete; subsequent requests return the cached value (refreshed after 30 seconds). `%xredeem_pending%` and `pending:<id>` read the online cache only.
-- **Missing colors in custom XaliMenu layouts**: XaliMenu strips colors from catalog fields like `{name}`. Use PlaceholderAPI tags instead:
-
-  **File:** `plugins/XaliRedeem/menus/vouchers.conf` (snippet)
+  **File:** `plugins/XaliRedeem/menus/vouchers.conf` *(snippet)*
   ```hocon
   name = "%xredeem_name_{id}%"
   lore = [

@@ -1,15 +1,15 @@
 # Public API
 
-`net.xalitoria.redeem:api` exposes XaliRedeem's public API through Bukkit's `ServicesManager` for static vouchers, dynamic **pending rewards** (such as full-inventory overflow), and opening the voucher GUI.
+`net.xalitoria.redeem:api` exposes XaliRedeem's public API through Bukkit's `ServicesManager` for static vouchers, dynamic **pending rewards** (like full-inventory overflow), and opening the voucher GUI.
 
 > [!NOTE]
-> The API uses JDK and Bukkit/Paper types only—no Kotlin runtime types appear in its signatures. Java plugins and plugins shading their own Kotlin version can depend on it without linkage conflicts.
+> The API uses pure Java and Bukkit/Paper types only — no Kotlin runtime types appear in its signatures. Both Java plugins and Kotlin plugins can depend on it safely without linkage clashes.
 
 ## Dependency Setup
 
-Depend on `net.xalitoria.redeem:api` as **`compileOnly`** (Gradle) or **`provided`** (Maven). Never shade the API jar; XaliRedeem provides the classes at runtime.
+Add `net.xalitoria.redeem:api` as **`compileOnly`** (Gradle) or **`provided`** (Maven). Never shade the API jar into your plugin; XaliRedeem supplies the classes at runtime.
 
-Current published version: **`0.7.2`**
+Current published version: **`0.7.3`**
 
 ### Gradle (Kotlin DSL)
 
@@ -20,7 +20,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("net.xalitoria.redeem:api:0.7.2")
+    compileOnly("net.xalitoria.redeem:api:0.7.3")
 }
 ```
 
@@ -39,7 +39,7 @@ dependencies {
     <dependency>
         <groupId>net.xalitoria.redeem</groupId>
         <artifactId>api</artifactId>
-        <version>0.7.2</version>
+        <version>0.7.3</version>
         <scope>provided</scope>
     </dependency>
 </dependencies>
@@ -56,7 +56,7 @@ dependencies:
       required: false
 ```
 
-When XaliRedeem is optional, isolate `net.xalitoria.redeem.*` imports in a separate hook class instantiated only after checking `server.pluginManager.isPluginEnabled("XaliRedeem")`.
+When XaliRedeem is optional, keep all `net.xalitoria.redeem.*` imports inside a separate hook class created only after checking `server.pluginManager.isPluginEnabled("XaliRedeem")`.
 
 ## Obtaining `XaliRedeemApi`
 
@@ -65,6 +65,15 @@ When XaliRedeem is optional, isolate `net.xalitoria.redeem.*` imports in a separ
 | `XaliRedeemApi.find()` | Returns the registered `XaliRedeemApi`, or `null` if XaliRedeem is not enabled. |
 | `XaliRedeemApi.get()` | Returns the registered `XaliRedeemApi`, or throws `IllegalStateException` if not enabled. |
 
+```kotlin
+val api: XaliRedeemApi = XaliRedeemApi.find() ?: return
+```
+
+```java
+XaliRedeemApi api = XaliRedeemApi.find();
+if (api == null) return;
+```
+
 ## `XaliRedeemApi` Reference
 
 ### Static Vouchers
@@ -72,47 +81,47 @@ When XaliRedeem is optional, isolate `net.xalitoria.redeem.*` imports in a separ
 | Method | Return Type | Description |
 |---|---|---|
 | `getVouchers()` | `Set<String>` | Snapshot of currently loaded static voucher IDs. |
-| `hasVoucher(voucherId)` | `Boolean` | Whether a static voucher with `voucherId` (case-insensitive) is loaded. |
-| `giveVoucher(player, voucherId, amount)` | `CompletableFuture<Int>` | Adds `amount` (`>= 1`) of `voucherId`, refreshes cache, and completes with the new balance. |
-| `takeVoucher(player, voucherId, amount)` | `CompletableFuture<Int>` | Removes up to `amount` (`>= 1`) of `voucherId`, refreshes cache, and completes with how many were taken. |
-| `getVoucherAmount(player, voucherId)` | `CompletableFuture<Int>` | Reads `player`'s current held balance for `voucherId` from the database. |
+| `hasVoucher(voucherId: String)` | `boolean` | Whether a static voucher with `voucherId` (case-insensitive) is loaded. |
+| `giveVoucher(player: UUID, voucherId: String, amount: Int)` | `CompletableFuture<Integer>` | Adds `amount` (`>= 1`) of `voucherId`, saturates at `Int.MAX_VALUE`, refreshes cache, and completes with the new balance. Unlike `/redeem admin give`, does **not** reject `free: true` vouchers or unknown voucher IDs. |
+| `takeVoucher(player: UUID, voucherId: String, amount: Int)` | `CompletableFuture<Integer>` | Removes up to `amount` (`>= 1`) of `voucherId`, refreshes cache, and completes with how many were taken. Unlike `/redeem admin take`, does **not** reject `free: true` vouchers or unknown voucher IDs. |
+| `getVoucherAmount(player: UUID, voucherId: String)` | `CompletableFuture<Integer>` | Reads `player`'s current held balance for `voucherId` from the database. |
 
 ### Dynamic Pending Rewards
 
 | Method | Return Type | Description |
 |---|---|---|
-| `giveReward(player, reward)` | `CompletableFuture<Long>` | Stores a `PendingReward` in `<prefix>pending`, notifies if online and `reward.notify` is `true`, refreshes cache, and completes with the database ID. |
-| `giveItem(player, item, title, source)` | `CompletableFuture<Long>` | Stores a single `ItemStack` (`item` as icon; if `title` is `null`, derives a title from custom name or material). |
-| `giveItems(player, items, title, source)` | `CompletableFuture<Long>` | Stores multiple `ItemStack`s as one claimable reward (uses first item as icon if non-empty). |
-| `getPendingRewards(player)` | `CompletableFuture<List<StoredReward>>` | Lists unclaimed, unexpired `StoredReward` entries ordered by ID ascending. |
-| `getPendingCount(player)` | `Int` | Non-blocking cached count of pending rewards for an online player (`0` if offline or unloaded). |
-| `claimPendingReward(player, rewardId)` | `CompletableFuture<Boolean>` | Atomically claims `rewardId` (checking space and delivering on `player`'s entity thread); completes with `true` if delivered. |
-| `removePendingReward(player, rewardId)` | `CompletableFuture<Boolean>` | Deletes an unclaimed pending reward without granting it; refreshes cache and completes with `true` if deleted. |
+| `giveReward(player: UUID, reward: PendingReward)` | `CompletableFuture<Long>` | Stores a `PendingReward`, notifies the player if online and `reward.notify` is `true`, refreshes cache, and completes with the reward ID. |
+| `giveItem(player: UUID, item: ItemStack, title: String?, source: String?)` | `CompletableFuture<Long>` | Stores a single `ItemStack` (`item` as icon). Both `title` and `source` are nullable; when `title` is `null`, builds a title from the item's custom name or material. |
+| `giveItems(player: UUID, items: List<ItemStack>, title: String, source: String?)` | `CompletableFuture<Long>` | Stores multiple `ItemStack`s as one claimable reward (uses the first item as icon if non-empty). `title` is **non-null**; `source` is nullable. |
+| `getPendingRewards(player: UUID)` | `CompletableFuture<List<StoredReward>>` | Lists unclaimed, unexpired `StoredReward` entries ordered oldest first. |
+| `getPendingCount(player: UUID)` | `int` | Non-blocking cached count of pending rewards for an online player (`0` if offline or unloaded). |
+| `claimPendingReward(player: Player, rewardId: Long)` | `CompletableFuture<Boolean>` | Atomically claims `rewardId` (checking free slots and delivering on `player`'s entity thread); completes with `true` if delivered. |
+| `removePendingReward(player: UUID, rewardId: Long)` | `CompletableFuture<Boolean>` | Deletes an unclaimed pending reward without granting it; refreshes cache and completes with `true` if deleted. |
 
 ### Menu
 
 | Method | Return Type | Description |
 |---|---|---|
-| `openMenu(player)` | `Boolean` | Opens the configured XaliMenu GUI on `player`'s next tick. Returns `false` if disabled, XaliMenu is absent, or the menu is not loaded (no chat fallback). |
+| `openMenu(player: Player)` | `boolean` | Opens the configured XaliMenu GUI on `player`'s next tick. Unlike `/redeem`, does **not** refresh the player's database cache before opening. Returns `false` if disabled, XaliMenu is missing, or the menu is not loaded (no chat fallback). |
 
 > [!NOTE]
-> The API defines three public types—`XaliRedeemApi`, `PendingReward` (with `PendingReward.Builder`), and `StoredReward`—and fires no custom Bukkit events.
+> The API includes three public types — `XaliRedeemApi`, `PendingReward` (with `PendingReward.Builder`), and `StoredReward` — and fires no custom Bukkit events.
 
 ## `PendingReward` and `PendingReward.Builder`
 
-Create a builder via `PendingReward.builder(title)`. All `ItemStack` inputs and getters are defensively cloned, and all list properties are immutable.
+Start a builder with `PendingReward.builder(title)`. All `ItemStack` inputs and getters are safely cloned, and all list properties are immutable.
 
 | Builder Method | Default | Description |
 |---|---|---|
 | `description(lines)` / `addDescription(line)` | `[]` | Lore lines displayed under the title in `/redeem`. |
 | `icon(item)` | `null` | Optional GUI icon. Falls back to the first item in `items` or `CHEST`. |
-| `items(stacks)` / `addItem(stack)` | `[]` | Exact Bukkit `ItemStack`s delivered on claim (max `64` items). |
-| `commands(list)` / `addCommand(cmd)` | `[]` | Console commands run on claim (no leading `/`; supports `{player}`, `{uuid}`, `{name}`, and PAPI). |
-| `playerCommands(list)` / `addPlayerCommand(cmd)` | `[]` | Commands run by the claiming player. |
+| `items(stacks)` / `addItem(stack)` | `[]` | Exact Bukkit `ItemStack`s delivered on claim (up to `64` items). |
+| `commands(list)` / `addCommand(cmd)` | `[]` | Console commands run on claim (no leading `/`; supports `{player}`, `{uuid}`, `{name}`, and PlaceholderAPI). |
+| `playerCommands(list)` / `addPlayerCommand(cmd)` | `[]` | Commands run as the claiming player. |
 | `messages(list)` / `addMessage(msg)` | `[]` | Chat lines sent to the player on claim. |
 | `broadcasts(list)` / `addBroadcast(msg)` | `[]` | Server-wide lines broadcast on claim. |
-| `requiredSlots(slots)` | `-1` | Minimum empty main-inventory slots required. `-1` computes `items.size` (`effectiveRequiredSlots()`). |
-| `source(tag)` | `null` | Optional origin tag (e.g., `xalicrates:master`, max 128 chars) shown in `/redeem admin pending <player>`. |
+| `requiredSlots(slots)` | `-1` | Minimum empty main-inventory slots required. `-1` calculates slots needed by skipping empty stacks and accounting for each item's `maxStackSize` (`effectiveRequiredSlots()`). |
+| `source(tag)` | `null` | Optional origin tag (such as `xalicrates:master`, max 128 chars) shown in `/redeem admin pending <player>`. |
 | `expiresAt(epochMillis)` | `0L` | Optional expiration in UTC epoch milliseconds (`0L` = never expires). |
 | `notifyPlayer(notify)` | `true` | Whether to send `redeem.pending-received` if the player is online. |
 | `build()` | — | Builds the immutable `PendingReward`. |
@@ -121,12 +130,12 @@ Create a builder via `PendingReward.builder(title)`. All `ItemStack` inputs and 
 
 Returned by `getPendingRewards(UUID)`:
 
-| Property | Type | Description |
+| Property / Java Getter | Type | Description |
 |---|---|---|
-| `id` | `Long` | Database primary key (`pending:<id>`). |
-| `player` | `UUID` | Owner's UUID. |
-| `reward` | `PendingReward` | Reconstructed reward payload (items, icon, commands, messages, metadata). |
-| `createdAt` | `Long` | Creation time in UTC epoch milliseconds. |
+| `id` / `getId()` | `Long` (`long`) | Reward database ID (`pending:<id>`). |
+| `player` / `getPlayer()` | `UUID` | Owner's UUID. |
+| `reward` / `getReward()` | `PendingReward` | Reconstructed reward payload (items, icon, commands, messages, and metadata). |
+| `createdAt` / `getCreatedAt()` | `Long` (`long`) | Creation time in UTC epoch milliseconds. |
 
 ## Examples
 
@@ -152,7 +161,7 @@ fun handleOverflowAndVoucher(plugin: Plugin, player: Player, overflow: List<Item
         }
     }
 
-    // Store overflow items with a 7-day expiry
+    // Store overflow items with a 7-day expiration
     val expiresAt = System.currentTimeMillis() + Duration.ofDays(7).toMillis()
     val pending = PendingReward.builder("&dCrate Overflow")
         .addDescription("&7Inventory was full when opening a crate.")
@@ -184,16 +193,26 @@ import net.xalitoria.redeem.PendingReward;
 import net.xalitoria.redeem.XaliRedeemApi;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 
 import java.util.List;
 
 public final class RedeemBridge {
+    private final Plugin plugin;
+
+    public RedeemBridge(Plugin plugin) {
+        this.plugin = plugin;
+    }
+
     public void storeOverflow(Player player, List<ItemStack> items) {
         XaliRedeemApi api = XaliRedeemApi.find();
         if (api == null) return;
 
         if (api.hasVoucher("vip-kit")) {
-            api.giveVoucher(player.getUniqueId(), "vip-kit", 1);
+            api.giveVoucher(player.getUniqueId(), "vip-kit", 1).thenAccept(newBalance ->
+                player.getScheduler().run(plugin, task ->
+                    player.sendMessage("VIP kit voucher balance: " + newBalance), null)
+            );
         }
 
         PendingReward reward = PendingReward.builder("&dBoss Drop Overflow")
@@ -202,7 +221,10 @@ public final class RedeemBridge {
                 .source("mybosses:dragon")
                 .build();
 
-        api.giveReward(player.getUniqueId(), reward);
+        api.giveReward(player.getUniqueId(), reward).thenAccept(rewardId ->
+            player.getScheduler().run(plugin, task ->
+                player.sendMessage("Saved overflow reward #" + rewardId + " in /redeem."), null)
+        );
     }
 
     public void storeSingleItem(Player player, ItemStack item) {
@@ -216,7 +238,7 @@ public final class RedeemBridge {
 
 ## Folia Threading
 
-- **Async `CompletableFuture` methods** (`giveVoucher`, `takeVoucher`, `getVoucherAmount`, `giveReward`, `giveItem`, `giveItems`, `getPendingRewards`, `removePendingReward`): Safe from any thread; database I/O runs off region threads. Schedule back onto `player.getScheduler().run(...)` or the global region scheduler inside `thenAccept` / `whenComplete` before touching Bukkit entities or worlds.
-- **`claimPendingReward(player, rewardId)`**: Safe from any thread. Database claiming runs off-thread; inventory checks, item delivery, player commands, and messages run on `player.getScheduler()`, while console commands queue on the global region.
+- **Async `CompletableFuture` methods** (`giveVoucher`, `takeVoucher`, `getVoucherAmount`, `giveReward`, `giveItem`, `giveItems`, `getPendingRewards`, `removePendingReward`): Safe from any thread. Always hop back onto `player.getScheduler().run(...)` or the global region scheduler inside `thenAccept` / `whenComplete` before touching players, inventories, or worlds.
+- **`claimPendingReward(player, rewardId)`**: Safe from any thread. Database claiming runs asynchronously; inventory checks, item delivery, player commands, and messages run on `player.getScheduler()`, while console commands queue on the global region.
 - **In-memory reads** (`getVouchers()`, `hasVoucher()`, `getPendingCount()`): Lock-free and safe from any thread.
-- **Do not block**: Never call `.join()` or `.get()` on main or Folia region threads, which can stall ticks or deadlock delivery callbacks.
+- **Never block**: Do not call `.join()` or `.get()` on main or Folia region threads, which can freeze ticks or deadlock delivery callbacks.

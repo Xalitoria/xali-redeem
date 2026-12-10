@@ -1,47 +1,47 @@
 # Vouchers and Conditions
 
-XaliRedeem manages two reward types in `/redeem`:
+XaliRedeem handles two kinds of rewards inside `/redeem`:
 
 1. **Static vouchers** — Reusable rewards defined as YAML files in `plugins/XaliRedeem/vouchers/<name>.yml`.
-2. **Dynamic pending rewards** — One-off entries created by other plugins via the [Public API](Public-API) and stored in `<prefix>pending`.
+2. **Dynamic pending rewards** — One-time rewards stored by other plugins through the [Public API](Public-API).
 
 ## Virtual vs. Physical Vouchers
 
-XaliRedeem stores voucher balances, redemption counts, and cooldown timestamps in the database rather than as physical paper items:
+XaliRedeem keeps voucher balances, claim counts, and cooldowns in a database instead of as physical paper items:
 
-- Players cannot lose vouchers on death, accidentally consume them, or duplicate physical items.
-- Web stores, vote plugins, and console scripts can grant vouchers while a player is offline (`/redeem admin give <player> <voucher> [amount]`).
-- Players claim rewards from `/redeem` (GUI or chat list) or `/redeem <voucher>`.
+- Players cannot drop vouchers in lava, lose them on death, or duplicate physical items.
+- Web stores, vote plugins, and console scripts can grant vouchers even while a player is offline (`/redeem admin give <player> <voucher> [amount]`).
+- Players claim rewards from `/redeem` (GUI or chat list) or directly with `/redeem <voucher>`.
 
 ## Defining Static Vouchers
 
-Each `.yml` file in `plugins/XaliRedeem/vouchers/` defines one voucher. The filename without `.yml` is the voucher's **ID** (for example, `daily.yml` is claimed via `/redeem daily`).
+Each `.yml` file in `plugins/XaliRedeem/vouchers/` defines one voucher. The filename without `.yml` is the voucher's **ID** (for example, `daily.yml` is claimed with `/redeem daily`).
 
-- **Allowed IDs**: Lowercase letters, digits, `_`, and `-`, 1–64 characters (`[a-z0-9_-]{1,64}`).
-- **Reserved IDs (rejected)**: `list`, `menu`, `help`, `admin`, `give`, `take`, `reload`, `all`.
-- **Strict validation**: Misspelled or unknown keys cause that voucher to fail loading with a console error; all valid vouchers still load.
+- **Allowed IDs**: Lowercase letters, numbers, `_`, and `-`, 1–64 characters (`[a-z0-9_-]{1,64}`).
+- **Reserved IDs (not allowed)**: `list`, `menu`, `help`, `admin`, `give`, `take`, `reload`, `all`.
+- **Strict validation**: Misspelled or unknown keys skip that one voucher file with a console error while every valid voucher still loads.
 
-On first start (when `plugins/XaliRedeem/vouchers/` does not exist), XaliRedeem writes [example.yml](https://github.com/Xalitoria/xali-redeem/blob/main/paper/resources/vouchers/example.yml). Run `/redeem admin reload` after adding or editing voucher files.
+On first startup (when `plugins/XaliRedeem/vouchers/` does not exist yet), XaliRedeem creates [example.yml](https://github.com/Xalitoria/xali-redeem/blob/main/paper/resources/vouchers/example.yml). Run `/redeem admin reload` after adding or editing voucher files.
 
 ### Voucher File Schema
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `name` | String | *(required)* | Display name shown in menus, chat lists, and messages. Supports `&`, hex, CMI gradients, and MiniMessage. |
-| `description` | List of Strings | `[]` | Lore lines exposed via `%xredeem_description_<id>_<line>%`. |
-| `material` | String | `paper` | GUI icon. Accepts any XaliMenu material (`gold_ingot`, `chest`, `head:<player>`, `nexo:<id>`, `itemsadder:<id>`). |
-| `free` | Boolean | `false` | `false`: Held voucher granted via `/redeem admin give` or API and consumed on claim. `true`: Anyone passing conditions can redeem without holding one. |
-| `show` | Enum | `HELD` | Visibility in `/redeem`: `ALWAYS` (everyone), `HELD` (holders of >= 1, or everyone if `free: true`), or `READY` (only players who can claim now). |
-| `cooldown` | Duration | `0s` | Wait time before redeeming again (`30s`, `5m`, `2h`, `1d`, `1h 30m`). `0s` disables cooldowns. |
-| `max-redemptions` | Integer | `0` | Lifetime claim limit per player. `0` means unlimited. |
-| `conditions` | List of Objects | `[]` | Requirements that must all pass before claiming. Checked in order; the first failure blocks redemption. |
+| `name` | Text | *(required)* | Display name shown in menus, chat lists, and messages. Supports `&`, hex, CMI gradients, and MiniMessage. |
+| `description` | List of text | `[]` | Lore lines exposed via `%xredeem_description_<id>_<line>%`. |
+| `material` | Text | `paper` | Menu icon. Supports any XaliMenu item (`gold_ingot`, `chest`, `head:<player>`, `nexo:<id>`, `itemsadder:<id>`). |
+| `free` | Boolean | `false` | `false`: Held voucher granted via `/redeem admin give` or the API and consumed on claim. `true`: Anyone passing conditions can claim without being given one first. |
+| `show` | Mode | `HELD` | Who sees this voucher in `/redeem`: `ALWAYS` (everyone), `HELD` (players holding at least 1, or everyone if `free: true`), or `READY` (only players who can claim right now). |
+| `cooldown` | Duration | `0s` | Wait time between claims (`30s`, `5m`, `2h`, `1d`, `1h 30m`). `0s` disables cooldowns. |
+| `max-redemptions` | Number | `0` | Lifetime claim limit per player (`0` = unlimited). |
+| `conditions` | List of checks | `[]` | Requirements checked in order before claiming. The first failed check stops the claim. |
 | `rewards` | Object | `{}` | Actions run on claim (`commands`, `player-commands`, `items`, `message`, `broadcast`). |
 
 ## Examples
 
 ### One-Time Starter Kit
 
-A free welcome kit every player can claim once, checking for 3 empty slots before delivering items.
+A free welcome kit every player can claim once, checking for 3 free inventory slots first:
 
 **File:** `plugins/XaliRedeem/vouchers/starter-kit.yml`
 ```yaml
@@ -50,14 +50,17 @@ description:
   - "&7Welcome gear for new players."
   - "&7Claimable once per player."
 material: chest
-free: true           # No /redeem admin give needed
-show: READY          # Hides itself after the player claims it
+# Anyone can claim without /redeem admin give
+free: true
+# Hide from /redeem after the player claims it
+show: READY
 cooldown: 0s
-max-redemptions: 1   # One claim per player
+max-redemptions: 1
 
 conditions:
   - type: inventory-space
-    slots: 3         # Matches the 3 item stacks below
+    # Matches the 3 item stacks below
+    slots: 3
     message: "&cFree up 3 inventory slots to claim your Starter Kit."
 
 rewards:
@@ -72,7 +75,7 @@ rewards:
     - material: torch
       amount: 32
   commands:
-    # No dedicated sound key exists; use vanilla /playsound
+    # Play a sound using vanilla /playsound
     - "playsound minecraft:entity.player.levelup master {player}"
   message:
     - "&aStarter Kit claimed."
@@ -80,7 +83,7 @@ rewards:
 
 ### VIP Rank Voucher (Permission Check)
 
-A held store voucher granted via `/redeem admin give <player> vip-voucher 1`. Uses `no-permission` so players who already have VIP cannot waste it.
+A held store voucher given with `/redeem admin give <player> vip-voucher 1`. Uses `no-permission` so players who already own VIP cannot accidentally waste it:
 
 **File:** `plugins/XaliRedeem/vouchers/vip-voucher.yml`
 ```yaml
@@ -89,8 +92,10 @@ description:
   - "&7Activates the &6VIP &7rank."
   - "&7Blocked if you already own VIP."
 material: nether_star
-free: false          # Granted by store/admin and consumed on claim
-show: HELD           # Visible only while held
+# Granted by store/admin and spent when redeemed
+free: false
+# Only visible while the player holds at least 1
+show: HELD
 cooldown: 0s
 max-redemptions: 1
 
@@ -115,7 +120,7 @@ rewards:
 
 ### Playtime-Gated Daily Bonus
 
-A free 24-hour reward requiring the `myserver.member` permission and at least 5 hours of server playtime.
+A free 24-hour reward requiring the `myserver.member` permission and at least 5 hours of playtime:
 
 **File:** `plugins/XaliRedeem/vouchers/veteran-daily.yml`
 ```yaml
@@ -125,9 +130,10 @@ description:
   - "&7Grants $500 and 2 Golden Apples."
 material: gold_ingot
 free: true
-show: HELD           # Visible to everyone since free: true
+show: HELD
 cooldown: 1d
-max-redemptions: 0   # Unlimited lifetime claims
+# Unlimited lifetime claims
+max-redemptions: 0
 
 conditions:
   - type: permission
@@ -151,27 +157,28 @@ rewards:
 
 ## Conditions
 
-Each entry in `conditions:` requires a `type` key and accepts an optional `message` string to override the default text in `language/<language>.yml`.
+Every item in `conditions:` needs a `type` key and accepts an optional `message` line to replace the default failure message from `language/<language>.yml`.
 
-Conditions execute on the player's entity thread both on claim and on every GUI refresh, so they must remain fast and side-effect free.
+Conditions run when a player claims a voucher and whenever the GUI refreshes, so keep them lightweight.
 
 | `type` | Settings | Default | Passes When |
 |---|---|---|---|
-| `inventory-space` | `slots` (`1`–`36`) | `slots: 1` | Player has at least `slots` empty main-inventory slots (excludes armor and off-hand). |
-| `permission` | `node` (non-blank) | — | Player has `node`. |
-| `permission-any` | `nodes` (non-empty list) | — | Player has at least one listed permission node. |
-| `no-permission` | `node` (non-blank) | — | Player does not have `node`. |
-| `world` | `worlds` (non-empty list), `invert` | `invert: false` | Player is in one of `worlds` (case-insensitive), or in none of them when `invert: true`. |
-| `playtime` | `min` (duration string) | — | Player's vanilla `PLAY_ONE_MINUTE` stat on this server is at least `min` (`30m`, `2h`, `1d`). |
-| `placeholder` | `value`, `operator`, `expected` | `operator: "=="` | `value <operator> expected` evaluates to true after PlaceholderAPI expansion. |
+| `inventory-space` | `slots` (`1`–`36`) | `slots: 1` | The player has at least `slots` empty main-inventory slots (armor and off-hand slots do not count). |
+| `permission` | `node` (non-blank) | — | The player has `node`. |
+| `permission-any` | `nodes` (non-empty list) | — | The player has at least one listed permission. |
+| `no-permission` | `node` (non-blank) | — | The player does **not** have `node`. |
+| `world` | `worlds` (non-empty list), `invert` | `invert: false` | The player is inside one of `worlds` (case-insensitive), or outside all of them when `invert: true`. |
+| `playtime` | `min` (duration) | — | The player's vanilla server playtime stat is at least `min` (for example, `30m`, `2h`, `1d`). |
+| `placeholder` | `value`, `operator`, `expected` | `operator: "=="` | `value <operator> expected` is true after expanding PlaceholderAPI placeholders. |
 
 ### `placeholder` Condition Details
 
-- **Requires PlaceholderAPI**: Vouchers with `type: placeholder` are rejected at load time if PlaceholderAPI is absent.
+- **Needs PlaceholderAPI**: Vouchers with `type: placeholder` are skipped on load if PlaceholderAPI is not installed.
 - **Operators**: `==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`.
-- **Expansion**: Both `value` and `expected` expand through PlaceholderAPI when containing `%`.
-- **Comparison**: Both sides are trimmed. If both parse as decimal numbers (`BigDecimal`), numeric comparison is used (`contains` checks substring). Otherwise, `==`, `!=`, and `contains` compare case-insensitively, and ordering operators (`>`, `>=`, `<`, `<=`) return `false`.
+- **Expansion**: Both `value` and `expected` expand PlaceholderAPI placeholders when they include `%`.
+- **Comparison**: Both sides are trimmed. If both look like numbers (whole or decimal), XaliRedeem compares them numerically (`contains` checks text). Otherwise, `==`, `!=`, and `contains` ignore letter case, while `>`, `>=`, `<`, and `<=` return `false`.
 
+**File:** `plugins/XaliRedeem/vouchers/<name>.yml` *(condition snippet)*
 ```yaml
 conditions:
   - type: placeholder
@@ -182,52 +189,52 @@ conditions:
 ```
 
 > [!TIP]
-> The default GUI refreshes every 5 seconds, re-evaluating every condition. Avoid placeholders that perform blocking network or database calls.
+> The default GUI refreshes every 5 seconds and re-checks every condition. Avoid slow placeholders that query remote websites or databases on every check.
 
 ## Rewards
 
-Rewards run on the player's entity thread in this fixed order:
+Rewards run in this exact order on claim:
 
-| Order | Key | Behavior |
+| Order | Key | What Happens |
 |---|---|---|
-| 1 | `commands` | Console commands without leading `/`. Queued on the global region on Folia. |
-| 2 | `player-commands` | Commands run as the player (`player.performCommand`), without leading `/`. |
-| 3 | `items` | Bukkit `ItemStack`s added to the inventory. Excess items drop at the player's feet; pair with `inventory-space` to prevent drops. |
-| 4 | `message` | Lines sent to the claiming player. Supports `&`, hex, CMI gradients, and MiniMessage. |
-| 5 | `broadcast` | Lines sent to every online player. |
+| 1 | `commands` | Console commands without a leading `/`. |
+| 2 | `player-commands` | Commands run as the player without a leading `/`. |
+| 3 | `items` | Items added to the player's inventory. Extra items drop at the player's feet — add an `inventory-space` condition to prevent drops. |
+| 4 | `message` | Chat lines sent to the claiming player. Supports `&`, hex, CMI gradients, and MiniMessage. |
+| 5 | `broadcast` | Chat lines sent to every online player. |
 
 > [!NOTE]
-> Static rewards have no `sound` key. To play a sound, run `playsound minecraft:entity.player.levelup master {player}` inside `rewards.commands`.
+> Static vouchers do not have a `sound` key. To play a sound on claim, run `playsound minecraft:entity.player.levelup master {player}` inside `rewards.commands`.
 
 ### Item Reward Fields (`rewards.items`)
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `material` | String | *(required)* | Valid Bukkit item `Material` (e.g., `bread`, `diamond_sword`), validated on load. |
-| `amount` | Integer | `1` | Stack quantity (`1`–`2304`). |
-| `name` | String | `null` | Optional display name (italic disabled unless styled). |
-| `lore` | List of Strings | `[]` | Optional lore lines (italic disabled unless styled). |
+| `material` | Text | *(required)* | Valid Bukkit item material (such as `bread` or `diamond_sword`), checked on load. |
+| `amount` | Number | `1` | Item count (`1`–`2304`). |
+| `name` | Text | `null` | Optional display name. |
+| `lore` | List of text | `[]` | Optional lore lines. |
 
 ### Reward Placeholders
 
-All reward fields substitute `{player}`, `{uuid}`, `{voucher}` (static vouchers only), `{name}` (voucher display name or pending reward title), and any PlaceholderAPI `%...%` tag. Control characters are stripped from commands, and player/PlaceholderAPI input in `message` and `broadcast` is wrapped in `verbatim()` to block formatting or click-action injection.
+All reward fields replace `{player}`, `{uuid}`, `{voucher}` (static vouchers only), `{name}` (voucher display name or pending reward title), and any PlaceholderAPI `%...%` tag. Inside `message`, `broadcast`, `rewards.items[].name`, and `rewards.items[].lore`, player names, pending reward `{name}` titles, and PlaceholderAPI results stay plain text so players cannot inject colors or clicks. Static voucher `{name}` values keep their colors, and PlaceholderAPI tokens with spaces are ignored in plain-text mode.
 
 ## Redemption Safety
 
-Each static voucher claim executes five steps:
+Every claim follows a strict safety flow so players can never dupe or lose a voucher:
 
-1. Check held balance, lifetime limit, cooldown, and conditions in memory.
-2. Acquire a per-player lock (`busy`) so concurrent clicks cannot overlap.
-3. Off-thread, `HoldingRepository.consume` runs one guarded SQL `UPDATE` enforcing balance, `max-redemptions`, and `cooldown` atomically across all connected servers.
-4. Back on the player's entity thread, verify the player is online and alive and re-check all conditions.
-5. If any pre-check fails before delivery starts, `HoldingRepository.refund` refunds the database row and sends `redeem.interrupted` plus the failing reason. Once delivery begins, no refund occurs so partial rewards cannot duplicate.
+1. XaliRedeem checks held balance, claim limits, cooldowns, and all conditions.
+2. It locks the player briefly so double-clicking cannot claim twice at once.
+3. It deducts the voucher in the database in one atomic (all-or-nothing) check across all connected servers.
+4. Before delivering items, it double-checks that the player is still online, alive, and still meets every condition (such as still having free inventory slots).
+5. If a condition changed right before delivery started, XaliRedeem refunds the voucher automatically and tells the player why. Once delivery starts, no refund runs so partial rewards cannot be duplicated.
 
 ## Dynamic Pending Rewards
 
-Dynamic pending rewards are stored in `<prefix>pending` by other plugins via the [Public API](Public-API):
+Other plugins save one-time pending rewards through the [Public API](Public-API):
 
-- Require no YAML file in `vouchers/`.
-- Preserve exact serialized Bukkit `ItemStack`s (enchantments, PDC, custom model data, shulker/bundle contents) plus optional icon, commands, player commands, messages, broadcasts, source tag, and expiration time.
-- Enforce free main-inventory slots (`requiredSlots`, defaulting to `items.size` when `-1`) with the same atomic claim and refund safety as static vouchers.
-- Use IDs of the form `pending:<id>`, appear before static vouchers in `/redeem` and `/redeem list`, and bulk-claim with `/redeem all`.
-- Purged every 30 minutes by a background task (expired unclaimed rows where `expires_at <= now`, and claimed rows past a 10-minute grace period).
+- Need no YAML file in `vouchers/`.
+- Keep exact Minecraft item data (enchantments, hidden item tags, custom model data, shulker and bundle contents) along with optional icons, commands, player commands, messages, broadcasts, source tags, and expiration dates.
+- Check empty main-inventory slots automatically by default. XaliRedeem skips empty stacks and counts the slots needed for each item's stack limit (so 64 ender pearls require 4 slots instead of 1).
+- Use IDs like `pending:<id>`, appear ahead of static vouchers in `/redeem` and `/redeem list`, and can be bulk-claimed with `/redeem all`.
+- Cleaned up automatically every 30 minutes (removing expired unclaimed rewards and already-claimed rows after a 10-minute grace period).

@@ -1,54 +1,54 @@
 # Menus and Overflow
 
-XaliRedeem integrates with **XaliMenu** for a paged GUI while falling back cleanly to a chat list when XaliMenu is absent. It also acts as an overflow inbox for other plugins via `PendingReward`.
+XaliRedeem pairs with **[XaliMenu](https://wiki.xalitoria.com/xali-menu/)** to show a clean paged GUI, and falls back smoothly to a clickable chat list when XaliMenu is not installed. It also works as an overflow inbox for plugins like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**.
 
 ## XaliMenu Integration
 
-XaliMenu is optional (`load = BEFORE`). When `menu.enabled: true` and XaliMenu (0.8.0+) is installed:
+XaliMenu is optional. When `menu.enabled: true` and XaliMenu (`0.8.0+`) is installed:
 
-1. XaliRedeem writes `plugins/XaliRedeem/menus/vouchers.conf` if missing (`menu.write-menu: true`).
-2. It registers `plugins/XaliRedeem/menus/` under the namespace `xaliredeem`, exposing menu ID `xaliredeem:vouchers`.
-3. `/redeem` refreshes the player's holdings and pending rewards from the database and opens `menu.name` (default `xaliredeem:vouchers`).
+1. XaliRedeem creates `plugins/XaliRedeem/menus/vouchers.conf` if it is missing (`menu.write-menu: true`).
+2. It registers `plugins/XaliRedeem/menus/` under the `xaliredeem` namespace as `xaliredeem:vouchers`.
+3. Running `/redeem` refreshes the player's vouchers and pending rewards from the database and opens `menu.name` (default `xaliredeem:vouchers`).
 
-If `menu.enabled: false`, XaliMenu is missing, or `menu.name` is not loaded, `/redeem` falls back to `/redeem list` in chat. Running `/redeem menu` explicitly prints `commands.menu-off` instead of falling back.
+If `menu.enabled: false`, XaliMenu is absent, or `menu.name` is not loaded, `/redeem` falls back to `/redeem list` in chat. Running `/redeem menu` directly prints an error message instead of falling back.
 
 > [!NOTE]
-> XaliMenu requires PlaceholderAPI. The shipped `vouchers.conf` uses `%xredeem_...%` placeholders to render colored names, descriptions, and status text.
+> XaliMenu requires **PlaceholderAPI**. The default `vouchers.conf` uses `%xredeem_...%` placeholders to display colored voucher names, descriptions, and statuses.
 
 ## Shipped Menu (`xaliredeem:vouchers`)
 
-The shipped [vouchers.conf](https://github.com/Xalitoria/xali-redeem/blob/main/paper/resources/menu/vouchers.conf) is a 54-slot paged XaliMenu file (`register = false`, `refresh = 5s`):
+The default [vouchers.conf](https://github.com/Xalitoria/xali-redeem/blob/main/paper/resources/menu/vouchers.conf) is a 54-slot paged XaliMenu layout (`refresh = 5s`):
 
-- Border panes surround a 4×7 grid (`x` slots) filled by the `xaliredeem:vouchers` catalog.
-- Previous page (`slot = 45`), Close (`slot = 49`), and Next page (`slot = 53`) buttons sit on the bottom row.
-- When nothing is visible, XaliMenu displays the `empty` barrier item.
-- The 5-second refresh updates cooldown timers and reflects changes from other servers.
+- Glass border panes frame a 4×7 grid (`x` slots) filled by the `xaliredeem:vouchers` catalog.
+- Previous page (`slot = 45`), Close (`slot = 49`), and Next page (`slot = 53`) sit along the bottom row.
+- When a player has nothing to claim, a barrier item shows a friendly empty notice.
+- The 5-second refresh updates cooldown timers and shows rewards granted from other servers.
 
 ### Customizing the Menu
 
-Once `plugins/XaliRedeem/menus/vouchers.conf` exists, XaliRedeem never overwrites it:
+Once `plugins/XaliRedeem/menus/vouchers.conf` exists, XaliRedeem never overwrites your edits:
 
-1. Edit `plugins/XaliRedeem/menus/vouchers.conf` directly, or open it in XaliMenu's web editor (0.10.0+, which preserves the header comment).
+1. Edit `plugins/XaliRedeem/menus/vouchers.conf` directly, or open it in XaliMenu's web editor (on XaliMenu `0.10.0+`).
 2. Run `/xmenu reload`.
 
-To use a separate menu file instead, place it in `plugins/XaliMenu/menus/<name>.conf`, set `menu.name: <name>` in `plugins/XaliRedeem/config.yml`, and run `/redeem admin reload` and `/xmenu reload`.
+To use a completely separate menu file instead, place it in `plugins/XaliMenu/menus/<name>.conf`, set `menu.name: <name>` in `plugins/XaliRedeem/config.yml`, and run `/redeem admin reload` and `/xmenu reload`.
 
 ### Resetting Shipped Menus
 
-Restore the default `vouchers.conf` bundled in the jar:
+Restore the default `vouchers.conf` anytime with:
 
 ```text
 /redeem admin menus reset
 /redeem admin menus reset vouchers
 ```
 
-If the current file differs from the shipped copy, XaliRedeem backs it up as `vouchers.conf.bak` (overwriting any earlier `.bak`), writes the new file atomically, and re-registers the folder with XaliMenu. If it already matches, nothing changes.
+If your file differs from the default, XaliRedeem saves your copy as `vouchers.conf.bak`, writes the fresh default, and reloads the menu folder in XaliMenu automatically.
 
 ### Migrating from Legacy `redeem.conf`
 
-Older releases wrote `plugins/XaliMenu/menus/redeem.conf` inside XaliMenu's directory. If present, XaliRedeem logs a startup warning noting whether `menu.name` still targets `redeem` and whether the file uses legacy `layout`/`legend` syntax instead of `matrix`.
+Older versions created `plugins/XaliMenu/menus/redeem.conf` inside XaliMenu's folder. If that old file is still around, XaliRedeem logs a warning on startup.
 
-To migrate:
+To upgrade cleanly:
 
 1. Set `menu.name: xaliredeem:vouchers` in `plugins/XaliRedeem/config.yml`.
 2. Delete `plugins/XaliMenu/menus/redeem.conf`.
@@ -56,23 +56,23 @@ To migrate:
 
 ## XaliMenu Extensions
 
-XaliRedeem registers three extensions available to any XaliMenu file:
+XaliRedeem registers three extensions you can use in any custom XaliMenu layout:
 
 | Type | Identifier | Purpose |
 |---|---|---|
-| **Catalog** | `xaliredeem:vouchers` | Emits each visible pending reward (`pending:<id>`, first) followed by each visible static voucher. |
-| **Action** | `xaliredeem:redeem` | Claims the clicked voucher or pending reward (`voucher = "{id}"`), checks `xaliredeem.use`, and refreshes the menu (`ctx.refresh()`). |
-| **Item source** | `xaliredeem` | Resolves `xaliredeem:pending/<id>` to a safe display clone of the pending reward's icon, first stored item, or `CHEST`. |
+| **Catalog** | `xaliredeem:vouchers` | Lists every visible pending reward (`pending:<id>`, first) followed by every visible static voucher. |
+| **Action** | `xaliredeem:redeem` | Claims the clicked voucher or pending reward (`voucher = "{id}"`), checks `xaliredeem.use`, and refreshes the menu. |
+| **Item source** | `xaliredeem` | Draws `xaliredeem:pending/<id>` as a safe display copy of the pending reward's icon, first stored item, or a chest. |
 
 > [!NOTE]
-> XaliRedeem does not register custom XaliMenu conditions. Use XaliMenu's built-in `compare` condition against `{ready}`, `{pending}`, `{amount}`, or `%xredeem_...%` placeholders.
+> XaliRedeem does not need custom XaliMenu conditions. Use XaliMenu's built-in `text` condition for `{ready}` and `{pending}`, since `compare` only checks numbers and never matches text. Use `compare` for numeric values like `{amount}` or `%xredeem_...%` counts.
 
 ### Catalog Fields (`xaliredeem:vouchers`)
 
 | Field | Static Voucher | Pending Reward |
 |---|---|---|
-| `{id}` | Voucher ID (e.g., `starter`) | `pending:<id>` (e.g., `pending:42`) |
-| `{name}` | Display name (plain text—colors stripped) | Reward title (plain text—colors stripped) |
+| `{id}` | Voucher ID (for example, `starter`) | `pending:<id>` (for example, `pending:42`) |
+| `{name}` | Plain display name (colors stripped) | Plain reward title (colors stripped) |
 | `{material}` | Voucher `material` | `xaliredeem:pending/<id>` |
 | `{amount}` | Held balance (`0` for free vouchers) | Total stored item quantity (minimum `1`) |
 | `{redeemed}` | Lifetime redemptions | `0` |
@@ -80,11 +80,13 @@ XaliRedeem registers three extensions available to any XaliMenu file:
 | `{pending}` | `false` | `true` |
 
 > [!WARNING]
-> XaliMenu passes catalog values through `verbatim()`, stripping color codes and MiniMessage tags. Render colored names, descriptions, and status lines through PlaceholderAPI (`%xredeem_name_{id}%`, `%xredeem_description_{id}_1%`, `%xredeem_status_{id}%`) instead of `{name}`.
+> XaliMenu always displays catalog fields as plain text (stripping color codes). Use PlaceholderAPI tags (`%xredeem_name_{id}%`, `%xredeem_description_{id}_1%`, `%xredeem_status_{id}%`) instead of `{name}` whenever you want colored text.
 
-### Example Menu Item Template
+### Example Menu Item Template (with `text` and `compare` Conditions)
 
-**File:** `plugins/XaliRedeem/menus/vouchers.conf` (snippet)
+Use XaliMenu's `text` condition on `{ready}` or `{pending}` to match `"true"` / `"false"` (for example, to allow clicks only on ready items). Use `compare` for numeric values like `%xredeem_pending%`:
+
+**File:** `plugins/XaliRedeem/menus/vouchers.conf` *(snippet)*
 ```hocon
 pages {
   catalog { type = "xaliredeem:vouchers" }
@@ -99,39 +101,65 @@ pages {
       "%xredeem_status_{id}%"
     ]
     update = true
-    click.any.actions = [{ type = "xaliredeem:redeem", voucher = "{id}" }]
+    click.any {
+      # Only run the redeem action when the voucher or pending reward is ready
+      require.require = [
+        { condition { type = "text", input = "{ready}", op = "EQUALS", value = "true" } }
+      ]
+      actions = [{ type = "xaliredeem:redeem", voucher = "{id}" }]
+    }
+  }
+}
+
+items {
+  claim-all-overflow {
+    material = "hopper"
+    slot = 47
+    priority = -1
+    name = "&aClaim All Overflow"
+    lore = ["&7Pending items: &d%xredeem_pending%", "&eClick to claim everything that fits"]
+    update = true
+    # Show this button only when the player has at least 1 pending reward
+    view.require = [
+      { condition { type = "compare", left = "%xredeem_pending%", op = "GT", right = "0" } }
+    ]
+    click.any.actions = [
+      { type = "player", command = "redeem all" },
+      { type = "refresh" }
+    ]
   }
 }
 ```
 
 ### Safe Pending Item Display (`xaliredeem:pending/<id>`)
 
-When drawing a pending reward icon, `PendingItemSource`:
+When drawing a pending reward inside a menu:
 
-1. Reads the player's cached `StoredReward` by ID.
-2. Selects `reward.icon` if set, otherwise the first item in `reward.items`, otherwise `Material.CHEST`.
-3. Clones the item and recursively strips all `PersistentDataContainer` (PDC) keys (including inside bundles and shulker/block inventories up to depth 3) so live plugin tags never enter a menu.
-4. On claim, XaliRedeem deserializes and delivers the original unmodified items from the database with all PDC data, enchantments, and NBT intact.
+1. XaliRedeem looks up the reward ID in the global in-memory cache of online players' pending rewards (no viewer check).
+2. It picks the reward's custom icon if set, otherwise the first stored item, otherwise a chest.
+3. It copies that item for display and strips all hidden plugin tags (PDC), including inside shulker boxes and bundles. That way live plugin items can never be pulled out of a GUI.
+4. When the player actually claims the reward, XaliRedeem restores and delivers the original untouched items with all enchantments, custom data, and hidden tags intact.
 
 ## Overflow Handoff from Other Plugins
 
-Plugins such as **XaliCrates** soft-depend on XaliRedeem to store overflow items when a player's inventory is full:
+Plugins like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)** hook into XaliRedeem to save items whenever a player's inventory is full:
 
-1. The plugin builds a `PendingReward` via `PendingReward.builder(...)` and calls `XaliRedeemApi.giveReward(uuid, reward)` (or `giveItem` / `giveItems`).
-2. XaliRedeem serializes the exact `ItemStack`s into `<prefix>pending`, records the `source` tag (e.g., `xalicrates:master`), updates the online player's cache, and optionally sends `redeem.pending-received`.
-3. The player claims items from `/redeem` (pending rewards list ahead of static vouchers) or bulk-claims ready entries with `/redeem all`.
-4. Staff inspect waiting overflow entries with `/redeem admin pending <player>`.
+1. The plugin saves the overflow items through `XaliRedeemApi` with a title, optional description, and origin tag (like `xalicrates:mythic`).
+2. XaliRedeem stores the exact items in the database, updates the player's cache, and sends a chat alert if enabled.
+3. The player opens `/redeem` (pending rewards appear ahead of regular vouchers) or runs `/redeem all` to claim everything that fits.
+4. Staff can inspect waiting overflow items with `/redeem admin pending <player>`.
 
-### Serialization Limits
+### Storage Limits
 
-`PendingRewardRepository` enforces the following bounds on stored payloads:
+To keep database storage fast and safe, XaliRedeem enforces these item-decoding limits when **reading** a pending reward (not when saving it):
 
-| Limit | Value |
+| Limit | Maximum |
 |---|---|
-| Max items per pending reward | `64` |
-| Max serialized bytes per item | `256 KiB` |
-| Max uncompressed GZIP payload | `1 MiB` |
-| Max title length | `256` characters (truncated) |
-| Max source tag length | `128` characters (truncated) |
+| Items per pending reward | `64` |
+| Serialized size per item | `256 KiB` |
+| Uncompressed size per gzip-compressed item | `1 MiB` |
+| Total serialized payload across all items | `16 MiB` (`64 × 256 KiB`) |
+| Title length | `256` characters (trimmed if longer) |
+| Source tag length | `128` characters (trimmed if longer) |
 
 See [Public API](Public-API) for Kotlin and Java integration examples.
