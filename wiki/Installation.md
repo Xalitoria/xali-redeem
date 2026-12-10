@@ -6,10 +6,10 @@ XaliRedeem is a single Paper/Folia plugin jar. No Velocity or proxy plugin is re
 
 | Requirement | Version / Status | Purpose |
 |---|---|---|
-| Paper or Folia | 26.2+ (26.3 recommended) | Runtime server platform (`api-version: 26.2`, `folia-supported: true`). |
+| [Paper](https://papermc.io/downloads/paper) or [Folia](https://papermc.io/software/folia) | 26.2+ (26.3 recommended) | Runtime server platform (`api-version: 26.2`, `folia-supported: true`). |
 | Java | Java 25 | Required at runtime. |
-| XaliMenu | Optional (0.8.0+; 0.10.0+ for web editor) | Provides the `xaliredeem:vouchers` GUI when `menu.enabled: true`. |
-| PlaceholderAPI | Optional | Provides `%xredeem_...%` placeholders (used by the shipped menu), `placeholder` conditions, and placeholders in rewards. |
+| [XaliMenu](https://wiki.xalitoria.com/xali-menu/) | Optional (0.8.0+; 0.10.0+ for web editor) | Provides the `xaliredeem:vouchers` GUI when `menu.enabled: true`. |
+| [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Optional | Provides `%xredeem_...%` placeholders (used by the shipped menu), `placeholder` conditions, and placeholders in rewards. |
 
 > [!NOTE]
 > XaliRedeem loads `POSTWORLD` and declares `PlaceholderAPI` and `XaliMenu` as optional dependencies (`load = BEFORE`). When `menu.enabled` is `false` or XaliMenu is absent, no XaliMenu classes are loaded.

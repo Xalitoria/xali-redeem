@@ -17,11 +17,11 @@ Other plugins (such as **XaliCrates**) can also store dynamic **pending rewards*
 
 | Component | Requirement | Notes |
 |---|---|---|
-| Server | Paper or Folia 26.2+ | Built against 26.3 (`api-version: 26.2`, `folia-supported: true`). |
+| Server | [Paper](https://papermc.io/downloads/paper) or [Folia](https://papermc.io/software/folia) 26.2+ | Built against 26.3 (`api-version: 26.2`, `folia-supported: true`). |
 | Java | Java 25 | Required at runtime. |
 | Database | SQLite, MariaDB, or MySQL | SQLite works out of the box. MariaDB or MySQL shares data across servers. |
-| XaliMenu | Optional (0.8.0+) | Renders the `xaliredeem:vouchers` GUI (`menu.enabled: true`). Requires PlaceholderAPI. |
-| PlaceholderAPI | Optional | Provides `%xredeem_...%` placeholders, `placeholder` conditions, and placeholders in rewards. |
+| [XaliMenu](https://wiki.xalitoria.com/xali-menu/) | Optional (0.8.0+) | Renders the `xaliredeem:vouchers` GUI (`menu.enabled: true`). Requires PlaceholderAPI. |
+| [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Optional | Provides `%xredeem_...%` placeholders, `placeholder` conditions, and placeholders in rewards. |
 
 ## Quick Start
 
@@ -67,3 +67,9 @@ rewards:
 | [Placeholders](Placeholders) | `%xredeem_...%` PlaceholderAPI expansion with usage examples, reward variables, and `SafeFiller` formatters. |
 | [Public API](Public-API) | Maven/Gradle setup, `XaliRedeemApi`, `PendingReward.Builder`, Kotlin/Java examples, and Folia threading. |
 | [Troubleshooting](Troubleshooting) | Problem/Fix reference for inventory blocks, missing GUIs, strict YAML errors, databases, and placeholders. |
+
+## External Resources
+
+- **GitHub**: [Xalitoria/xali-redeem](https://github.com/Xalitoria/xali-redeem) ([Releases](https://github.com/Xalitoria/xali-redeem/releases), [Issues](https://github.com/Xalitoria/xali-redeem/issues), [License](https://github.com/Xalitoria/xali-redeem/blob/main/LICENSE))
+- **Maven Repository**: [maven.xali.host/releases](https://maven.xali.host/releases) (`net.xalitoria.redeem:api`)
+- **Documentation**: [PaperMC Docs](https://docs.papermc.io/paper/), [PlaceholderAPI Wiki](https://wiki.placeholderapi.com/), [LuckPerms Wiki](https://luckperms.net/wiki)
