@@ -43,7 +43,7 @@ On first start (when `plugins/XaliRedeem/vouchers/` does not exist), XaliRedeem 
 
 A free welcome kit every player can claim once, checking for 3 empty slots before delivering items.
 
-**`plugins/XaliRedeem/vouchers/starter-kit.yml`**
+**File:** `plugins/XaliRedeem/vouchers/starter-kit.yml`
 ```yaml
 name: "&aStarter Kit"
 description:
@@ -82,7 +82,7 @@ rewards:
 
 A held store voucher granted via `/redeem admin give <player> vip-voucher 1`. Uses `no-permission` so players who already have VIP cannot waste it.
 
-**`plugins/XaliRedeem/vouchers/vip-voucher.yml`**
+**File:** `plugins/XaliRedeem/vouchers/vip-voucher.yml`
 ```yaml
 name: "&6&lVIP Rank Voucher"
 description:
@@ -117,7 +117,7 @@ rewards:
 
 A free 24-hour reward requiring the `myserver.member` permission and at least 5 hours of server playtime.
 
-**`plugins/XaliRedeem/vouchers/veteran-daily.yml`**
+**File:** `plugins/XaliRedeem/vouchers/veteran-daily.yml`
 ```yaml
 name: "&bVeteran Daily Bonus"
 description:

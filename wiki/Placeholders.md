@@ -51,7 +51,7 @@ Daily: Ready to redeem
 
 #### XaliMenu Hub Item
 
-**`plugins/XaliMenu/menus/hub.conf`** (snippet)
+**File:** `plugins/XaliMenu/menus/hub.conf` (snippet)
 ```hocon
 items {
   rewards {
@@ -144,7 +144,7 @@ Each template in `plugins/XaliRedeem/language/<language>.yml` lists its supporte
 
 `{previous_page}`, `{current_page}`, `{next_page}`, `{last_page}`, `{per_page}`, `{elements}`, `{command}`
 
-**`plugins/XaliRedeem/language/en-us.yml`** (snippet)
+**File:** `plugins/XaliRedeem/language/en-us.yml` (snippet)
 ```yaml
 list:
   header: "{#a0a>}&lXALI{#fff<}&f&lREDEEM &7> &dYour vouchers &7(page {current_page}/{last_page}) <click:run_command:'/{command} {next_page}'>&a[Next]</click>"

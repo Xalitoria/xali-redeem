@@ -84,7 +84,7 @@ XaliRedeem registers three extensions available to any XaliMenu file:
 
 ### Example Menu Item Template
 
-**`plugins/XaliRedeem/menus/vouchers.conf`** (snippet)
+**File:** `plugins/XaliRedeem/menus/vouchers.conf` (snippet)
 ```hocon
 pages {
   catalog { type = "xaliredeem:vouchers" }

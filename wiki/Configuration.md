@@ -50,7 +50,7 @@ XaliRedeem stores its configuration, language files, voucher definitions, shippe
 
 ### Single Server (SQLite)
 
-**`plugins/XaliRedeem/config.yml`**
+**File:** `plugins/XaliRedeem/config.yml`
 ```yaml
 debug: false
 language: en-us
@@ -70,7 +70,7 @@ database:
 
 Use the same database block on every server sharing vouchers and pending rewards, then restart each server.
 
-**`plugins/XaliRedeem/config.yml`**
+**File:** `plugins/XaliRedeem/config.yml`
 ```yaml
 debug: false
 language: en-us
@@ -125,7 +125,7 @@ All player and admin messages live in `plugins/XaliRedeem/language/<language>.ym
 
 ### Duration Words (`words`)
 
-**`plugins/XaliRedeem/language/en-us.yml`**
+**File:** `plugins/XaliRedeem/language/en-us.yml`
 ```yaml
 words:
   day: day

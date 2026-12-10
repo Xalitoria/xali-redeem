@@ -26,12 +26,34 @@ Other plugins (such as **XaliCrates**) can also store dynamic **pending rewards*
 ## Quick Start
 
 1. Place `xali-redeem-<version>-paper.jar` in `plugins/` and start the server. See [Installation](Installation).
-2. Edit `plugins/XaliRedeem/vouchers/example.yml` or add new `<name>.yml` files, then run `/redeem admin reload`. See [Vouchers and Conditions](Vouchers-and-Conditions).
-3. Grant a test voucher from the console or in-game:
-   ```text
-   /redeem admin give Steve example 1
-   ```
-4. Run `/redeem` in-game to open the GUI (or click the voucher in chat) and claim the reward.
+2. Add a voucher YAML file under `plugins/XaliRedeem/vouchers/` (or edit `example.yml`) and reload:
+
+**File:** `plugins/XaliRedeem/vouchers/welcome.yml`
+```yaml
+display-name: "&aWelcome Kit"
+description:
+  - "&7Starter tools and food."
+mode: FREE
+max-claims: 1
+conditions:
+  - type: inventory-space
+    slots: 2
+rewards:
+  items:
+    - material: STONE_PICKAXE
+      amount: 1
+    - material: COOKED_BEEF
+      amount: 16
+  message: "&aClaimed your Welcome Kit!"
+```
+
+3. Reload and test in game:
+
+```text
+/redeem admin reload
+/redeem admin give Steve welcome 1
+/redeem
+```
 
 ## Contents
 

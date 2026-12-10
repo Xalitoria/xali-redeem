@@ -119,7 +119,7 @@ Require `xaliredeem.admin`. Usable both in-game and from the console.
 
 Use the canonical `/xaliredeem` command in vote listeners, web store packages, or crate reward configs to avoid alias collisions.
 
-**`plugins/XaliVote/rewards.yml`** (example)
+**File:** `plugins/XaliVote/rewards.yml` (example)
 ```yaml
 basic-vote:
   commands:

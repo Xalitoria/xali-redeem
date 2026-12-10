@@ -40,7 +40,7 @@ XaliRedeem creates and migrates two tables automatically on startup using `datab
 
 SQLite is the default backend and stores data in `plugins/XaliRedeem/xaliredeem.db`. No external database server is needed.
 
-**`plugins/XaliRedeem/config.yml`**
+**File:** `plugins/XaliRedeem/config.yml`
 ```yaml
 database:
   type: sqlite
@@ -62,7 +62,7 @@ Use MariaDB or MySQL when multiple servers share vouchers or pending rewards.
    ```
 2. Configure the database block on each server:
 
-   **`plugins/XaliRedeem/config.yml`**
+   **File:** `plugins/XaliRedeem/config.yml`
    ```yaml
    database:
      type: mariadb # Use "mariadb" for MariaDB, or "mysql" for MySQL

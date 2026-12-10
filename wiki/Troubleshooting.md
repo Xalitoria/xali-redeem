@@ -14,7 +14,7 @@ Enable verbose logging with `/redeem admin debug` (or `debug: true` in `plugins/
 1. Clear enough main-inventory slots and click the reward again (or run `/redeem all`).
 2. Add an `inventory-space` condition matching the stack count in `rewards.items`:
 
-   **`plugins/XaliRedeem/vouchers/<name>.yml`**
+   **File:** `plugins/XaliRedeem/vouchers/<name>.yml`
    ```yaml
    conditions:
      - type: inventory-space
@@ -32,7 +32,7 @@ Enable verbose logging with `/redeem admin debug` (or `debug: true` in `plugins/
 1. Run `/plugins` and confirm both **XaliMenu** (0.8.0+) and **PlaceholderAPI** are enabled.
 2. Verify `plugins/XaliRedeem/config.yml`:
 
-   **`plugins/XaliRedeem/config.yml`**
+   **File:** `plugins/XaliRedeem/config.yml`
    ```yaml
    menu:
      enabled: true
@@ -105,7 +105,7 @@ Enable verbose logging with `/redeem admin debug` (or `debug: true` in `plugins/
 - **Blank offline value**: The first offline lookup triggers an async DB read and returns `""` until complete; subsequent requests return the cached value (refreshed after 30 seconds). `%xredeem_pending%` and `pending:<id>` read the online cache only.
 - **Missing colors in custom XaliMenu layouts**: XaliMenu strips colors from catalog fields like `{name}`. Use PlaceholderAPI tags instead:
 
-  **`plugins/XaliRedeem/menus/vouchers.conf`** (snippet)
+  **File:** `plugins/XaliRedeem/menus/vouchers.conf` (snippet)
   ```hocon
   name = "%xredeem_name_{id}%"
   lore = [

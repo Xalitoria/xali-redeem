@@ -13,7 +13,7 @@ Current published version: **`0.7.2`**
 
 ### Gradle (Kotlin DSL)
 
-**`build.gradle.kts`**
+**File:** `build.gradle.kts`
 ```kotlin
 repositories {
     maven("https://maven.xali.host/releases")
@@ -26,7 +26,7 @@ dependencies {
 
 ### Maven
 
-**`pom.xml`**
+**File:** `pom.xml`
 ```xml
 <repositories>
     <repository>
@@ -47,7 +47,7 @@ dependencies {
 
 ### Plugin Descriptor
 
-**`paper-plugin.yml`**
+**File:** `paper-plugin.yml`
 ```yaml
 dependencies:
   server:
