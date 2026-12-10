@@ -310,3 +310,7 @@ What they cannot show (the plugin on a Folia server with XaliMenu, a player clic
 ## External resources
 
 - [PlaceholderAPI](https://wiki.placeholderapi.com/) — the placeholders
+
+## License
+
+Copyright (C) 2026 Xalitoria. Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`), see [`LICENSE`](LICENSE). The `api` module is licensed under the **GNU Lesser General Public License v3.0 or later** (`LGPL-3.0-or-later`), see [`api/LICENSE`](api/LICENSE).
