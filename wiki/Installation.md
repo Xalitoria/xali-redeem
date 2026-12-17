@@ -1,6 +1,6 @@
 # Installation
 
-XaliRedeem is a single Paper/Folia plugin jar. You do not need a Velocity or proxy plugin — multiple servers stay in sync automatically by pointing at the same MariaDB or MySQL database.
+XaliRedeem is a single Paper/Folia plugin jar. You do not need a Velocity or proxy plugin — multiple servers share vouchers and pending rewards by pointing at the same MariaDB or MySQL database. *(When a player gets a reward on another server, reopening `/redeem` pulls the latest rows from the database; the menu's 5-second auto-refresh only redraws cached memory to update timers.)*
 
 ## Requirements
 
@@ -12,13 +12,13 @@ XaliRedeem is a single Paper/Folia plugin jar. You do not need a Velocity or pro
 | [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Optional | Adds `%xredeem_...%` placeholders (needed for the default menu), `placeholder` conditions, and placeholders inside rewards. |
 
 > [!NOTE]
-> XaliMenu and PlaceholderAPI are completely optional. If XaliMenu is not installed or `menu.enabled` is `false`, `/redeem` cleanly uses a clickable chat list instead.
+> XaliMenu and PlaceholderAPI are completely optional. If XaliMenu is not installed or `menu.enabled` is `false`, `/redeem` switches to a clickable chat list instead.
 
 ## Installing the Plugin
 
 1. Download `xali-redeem-<version>-paper.jar` from [GitHub Releases](https://github.com/Xalitoria/xali-redeem/releases) or build it from source below.
-2. Copy the jar into your server's `plugins/` folder.
-3. For the GUI menu, also drop **XaliMenu** and **PlaceholderAPI** into `plugins/`.
+2. Put the jar into your server's `plugins/` folder.
+3. For the GUI menu, also put **XaliMenu** and **PlaceholderAPI** into `plugins/`.
 4. Start the server. First startup creates:
    - `plugins/XaliRedeem/config.yml` — plugin and database settings
    - `plugins/XaliRedeem/language/en-us.yml` — chat and menu messages
@@ -59,16 +59,16 @@ database:
 
 Use MariaDB or MySQL when multiple servers share vouchers or pending rewards.
 
-1. Create an empty database and dedicated user:
+1. Create an empty database and a dedicated user (restrict the host to your private subnet or server IP — such as `'10.0.0.%'` — instead of `'%'` so the user cannot log in from anywhere on the internet):
 
    ```sql
    CREATE DATABASE xaliredeem CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'xaliredeem'@'%' IDENTIFIED BY 'change-me';
-   GRANT CREATE, ALTER, INDEX, SELECT, INSERT, UPDATE, DELETE ON xaliredeem.* TO 'xaliredeem'@'%';
+   CREATE USER 'xaliredeem'@'10.0.0.%' IDENTIFIED BY 'replace-with-strong-password';
+   GRANT CREATE, ALTER, INDEX, SELECT, INSERT, UPDATE, DELETE ON xaliredeem.* TO 'xaliredeem'@'10.0.0.%';
    FLUSH PRIVILEGES;
    ```
 
-2. Add the matching `database` section to `config.yml` on each server:
+2. Add the matching `database` section to `config.yml` on each server, using your shared private DB hostname or LAN IP (`127.0.0.1` only works when all servers run on the exact same machine):
 
    **File:** `plugins/XaliRedeem/config.yml`
    ```yaml
@@ -77,11 +77,11 @@ Use MariaDB or MySQL when multiple servers share vouchers or pending rewards.
      type: mariadb
      table-prefix: xaliredeem_
      mysql:
-       host: 127.0.0.1
+       host: db.internal
        port: 3306
        database: xaliredeem
        username: xaliredeem
-       password: "change-me"
+       password: "replace-with-strong-password"
        # Enable TLS encryption if your database requires it
        use-ssl: false
        pool-size: 10
@@ -94,12 +94,12 @@ Use MariaDB or MySQL when multiple servers share vouchers or pending rewards.
 
 ## Building from Source
 
-XaliRedeem has two Gradle subprojects in [build.gradle.kts](https://github.com/Xalitoria/xali-redeem/blob/main/build.gradle.kts):
+XaliRedeem has two Gradle subprojects in [settings.gradle.kts](https://github.com/Xalitoria/xali-redeem/blob/main/settings.gradle.kts):
 
 | Gradle Path | Maven Coordinates | Purpose |
 |---|---|---|
-| `:api` | `net.xalitoria.redeem:api` | Public Java/Bukkit API (`XaliRedeemApi`, `PendingReward`, `StoredReward`), bundled in the Paper jar. |
-| `:paper` | `mc.xalitoria.redeem.paper` | Paper/Folia plugin (`xali-redeem-<version>-paper.jar`). |
+| `:api` | `net.xalitoria.redeem:api` | Public Java/Bukkit API (**MPL-2.0**: `XaliRedeemApi`, `PendingReward`, `StoredReward`), bundled in the Paper jar. |
+| `:paper` | — *(not published)* | Paper/Folia plugin (`xali-redeem-<version>-paper.jar`). |
 
 Build the plugin jar with Java `25`:
 

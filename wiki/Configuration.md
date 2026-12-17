@@ -1,6 +1,6 @@
 # Configuration
 
-XaliRedeem saves its config, language files, voucher definitions, default menu, and SQLite database inside `plugins/XaliRedeem/`.
+XaliRedeem keeps its config, language files, voucher definitions, default menu, and SQLite database inside `plugins/XaliRedeem/`.
 
 ## Directory Layout
 
@@ -13,7 +13,7 @@ XaliRedeem saves its config, language files, voucher definitions, default menu, 
 | `plugins/XaliRedeem/xaliredeem.db` | Local SQLite database (used when `database.type: sqlite`). |
 
 > [!NOTE]
-> `config.yml` and `language/<language>.yml` are only created when missing and are never overwritten afterward. Your comments stay safe, unknown keys are ignored, and new keys use their defaults automatically. To get a fresh default file, rename the old one and run `/redeem admin reload`.
+> `config.yml` and `language/<language>.yml` are only created when missing and are never overwritten afterward. Your comments stay safe, unknown keys are ignored, and new keys use their defaults automatically. To generate a fresh default file, rename the old one and run `/redeem admin reload`.
 
 > [!WARNING]
 > Voucher files in `vouchers/*.yml` use strict checking. A misspelled or unknown key skips that single file with a console error while all valid vouchers keep loading.
@@ -29,7 +29,7 @@ XaliRedeem saves its config, language files, voucher definitions, default menu, 
 | `menu.enabled` | Boolean | `true` | Opens XaliMenu on `/redeem`. When `false` or XaliMenu is absent, `/redeem` prints a clickable chat list. Enabling this live may require `/xmenu reload`. |
 | `menu.name` | Text | `xaliredeem:vouchers` | Menu opened by `/redeem` and `/redeem admin open`. Accepts `xaliredeem:vouchers` or a custom menu name from `plugins/XaliMenu/menus/`. |
 | `menu.write-menu` | Boolean | `true` | Writes `plugins/XaliRedeem/menus/vouchers.conf` if missing on startup or reload. Never overwrites an existing file. |
-| `per-page` | Number | `8` | Number of entries shown per page in `/redeem list` (minimum `1`). |
+| `per-page` | Number | `8` | Entries shown per page in `/redeem list` (minimum `1`). |
 
 ### Database
 
@@ -44,7 +44,7 @@ XaliRedeem saves its config, language files, voucher definitions, default menu, 
 | `database.mysql.username` | Text | `root` | Database username. |
 | `database.mysql.password` | Text | `""` | Database password. |
 | `database.mysql.use-ssl` | Boolean | `false` | Enables TLS/SSL encryption for database connections. |
-| `database.mysql.pool-size` | Number | `10` | Maximum number of pooled database connections. |
+| `database.mysql.pool-size` | Number | `10` | Maximum pooled database connections open at once. |
 
 ## Copy-Paste Database Setups
 
@@ -97,26 +97,26 @@ database:
   type: mariadb
   table-prefix: xaliredeem_
   mysql:
-    host: 10.0.0.15
+    host: db.internal
     port: 3306
     database: xaliredeem
     username: xaliredeem
-    password: "change-me"
+    password: "replace-with-strong-password"
     use-ssl: false
     pool-size: 10
 ```
 
 ## Notifications and Join Behavior
 
-XaliRedeem does not send automatic chat reminders when players join. When a player logs in, it quietly loads their vouchers and pending rewards into memory in the background (and clears them on quit). That keeps menus and placeholders fast without lagging the server.
+XaliRedeem does not send automatic chat reminders when players join. When a player logs in, it quietly loads their vouchers and pending rewards into memory in the background (and clears them on quit). That keeps menus and placeholders fast and gameplay smooth.
 
-Online players only get a chat message when:
+Players get automatic reward notifications in these two cases:
 
 - Staff or console gives them a voucher with `/redeem admin give` (`admin.received`).
 - Another plugin stores a pending reward with player notifications enabled (`redeem.pending-received`).
 
 > [!TIP]
-> Want to remind players about unclaimed rewards on login? Add `%xredeem_total%` or `%xredeem_pending%` from [Placeholders](Placeholders) to your join-message plugin.
+> Want to remind players about unclaimed rewards after they log in? Add `%xredeem_total%` or `%xredeem_pending%` from [Placeholders](Placeholders) to a **delayed** join message (for example, 1–2 seconds after join) or a refreshing scoreboard/bossbar. An instant on-join line may show blank while the player's database rows finish loading.
 
 ## Language Files
 
@@ -128,8 +128,8 @@ All messages live in `plugins/XaliRedeem/language/<language>.yml` (default `en-u
 |---|---|
 | `commands` | General command errors, `/redeem help` text, reload notices, and `/redeem admin debug` replies. |
 | `redeem` | Claim success messages, missing voucher/limit/cooldown errors, refund notices, and pending-reward messages. |
-| `status` | Short status labels shown in menus, `/redeem list`, and `%xredeem_status_<id>%` (`ready`, `not-held`, `limit-reached`, `cooling`, `blocked`). Avoid `%` signs here. |
-| `conditions` | Default failure text when a condition has no custom `message` (`inventory-space`, `permission`, `no-permission`, `world`, `playtime`, `placeholder`). |
+| `status` | Short status labels shown in menus, `/redeem list`, and `%xredeem_status_<id>%` (`ready`, `not-held`, `limit-reached`, `cooling`, `blocked`). Avoid `%` signs here — PlaceholderAPI would try to parse them as placeholders (and XaliMenu strips them from catalog values). |
+| `conditions` | Default failure text when a condition has no custom `message` (`inventory-space`, `permission` — shared by both `permission` and `permission-any`, `no-permission`, `world`, `playtime`, `placeholder`). |
 | `list` | `/redeem list` header, empty message, row layout, and click hover label. |
 | `admin` | Replies for `/redeem admin` subcommands (`give`, `take`, `balance`, `pending`, `reset`, `open`, `menus reset`). |
 | `words` | Localized time words used by `{time\|duration}` (`day`, `days`, `hour`, `hours`, `minute`, `minutes`, `second`, `seconds`, `separator`). |
@@ -142,7 +142,7 @@ Comments right above each key in `en-us.yml` list the exact placeholders it acce
 ```yaml
 redeem:
   # Placeholders: {voucher}
-  redeemed: "&aYou claimed {voucher}&a!"
+  redeemed: "&aYou redeemed {voucher}&a!"
   # Placeholders: {slots}, {reward}
   pending-need-space: "&cClear {slots|number} inventory {slots|plural:slot,slots} to claim {reward}&c."
 

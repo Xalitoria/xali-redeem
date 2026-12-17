@@ -1,17 +1,17 @@
 # XaliRedeem
 
-**XaliRedeem** is a Paper and Folia plugin that saves player vouchers and unclaimed rewards in a database instead of as physical items. Players earn virtual vouchers from web stores, vote plugins, crates, events, or console commands, and claim them with `/redeem` in an optional **XaliMenu** GUI or a clickable chat list.
+**XaliRedeem** saves player vouchers and unclaimed rewards in a database instead of as physical items. Players earn virtual vouchers from web stores, vote plugins, crates, events, or console commands, and claim them with `/redeem` in an optional **XaliMenu** GUI or a clickable chat list.
 
-Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) can also save **pending rewards** — such as items that could not fit in a full inventory — through the public API. Pending rewards show up right next to regular vouchers in `/redeem` and can be claimed safely once the player frees up space.
+Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) can also save **pending rewards** — such as items that did not fit in a full inventory — through the public API. Pending rewards show up right next to regular vouchers in `/redeem` so players can claim them once they free up space.
 
 ## Features
 
 - **YAML voucher files** — Create one `.yml` file per voucher in `plugins/XaliRedeem/vouchers/` with strict error checks, cooldowns, claim limits, held or free modes, and visibility options (`ALWAYS`, `HELD`, `READY`).
-- **Claim conditions** — Check free inventory slots, permissions, worlds, server playtime, or PlaceholderAPI values before handing out rewards. Conditions are verified before and after claiming so players cannot bypass them.
+- **Claim conditions** — Check free inventory slots, permissions, worlds, server playtime, or PlaceholderAPI values before handing out rewards. Conditions are checked before and after claiming so players cannot bypass them.
 - **Overflow and pending rewards** — Other plugins can store exact items (keeping enchantments, custom model data, shulker contents, and hidden item tags), commands, and messages through `XaliRedeemApi` without creating YAML files.
-- **Optional XaliMenu GUI** — Ships a paged `xaliredeem:vouchers` menu with custom catalog, redeem action, and display-item extensions. Without XaliMenu (or when `menu.enabled: false`), `/redeem` shows a clickable chat list instead.
-- **Multi-server safe** — Runs on SQLite for a single server or MariaDB/MySQL across networks. Atomic (all-or-nothing) database updates stop players from double-claiming the same voucher across two servers.
-- **Folia-native (built for Folia's regional threads)** — Database lookups run off gameplay threads, while inventory checks and reward delivery run safely on each player's thread.
+- **Optional XaliMenu GUI** — Players can browse and claim rewards from a paged menu (`xaliredeem:vouchers`) whose layout and buttons you can customize. Without XaliMenu (or when `menu.enabled: false`), `/redeem` shows a clickable chat list instead.
+- **Multi-server safe** — Runs on SQLite for a single server or MariaDB/MySQL across networks. Atomic (all-or-nothing) database updates block players from double-claiming the same voucher across two servers.
+- **Folia-native** — Database work runs in the background, while inventory checks and reward delivery run safely on each player's thread.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) c
 ## Quick Start
 
 1. Put `xali-redeem-<version>-paper.jar` into `plugins/` and start the server. See [Installation](Installation).
-2. Create a voucher file inside `plugins/XaliRedeem/vouchers/` (or edit `example.yml`):
+2. Create a new voucher file at `plugins/XaliRedeem/vouchers/welcome.yml`:
 
    **File:** `plugins/XaliRedeem/vouchers/welcome.yml`
    ```yaml
@@ -37,8 +37,8 @@ Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) c
    material: chest
    # Free vouchers can be claimed by anyone without /redeem admin give
    free: true
-   # Hide this voucher once the player has already claimed it
-   show: READY
+   # HELD shows free vouchers even if inventory is full (use READY to hide whenever ANY condition fails)
+   show: HELD
    # Allow 1 lifetime claim per player (0 = unlimited)
    max-redemptions: 1
    conditions:
@@ -51,10 +51,12 @@ Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) c
        - material: cooked_beef
          amount: 16
      message:
-       - "&aClaimed your Welcome Kit!"
+       - "&aHere is your Welcome Kit!"
    ```
 
-3. Reload XaliRedeem and claim your new free voucher in-game (open `/redeem` or claim it right away with `/redeem welcome`):
+   *(Note: If you set `show: READY` instead of `show: HELD`, XaliRedeem hides the voucher whenever **any** condition fails — including when a player's inventory does not have 2 free slots! Using `show: HELD` or `show: ALWAYS` lets players still see the kit and see why they need to clear space.)*
+
+3. Reload XaliRedeem, then open `/redeem` or claim `welcome` directly:
 
    ```text
    /redeem admin reload
@@ -66,11 +68,11 @@ Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) c
 
    ```text
    Configuration reloaded: 2 vouchers.
-   Claimed your Welcome Kit!
+   Here is your Welcome Kit!
    XALIREDEEM > You redeemed Welcome Kit.
    ```
 
-   *(For paid or store vouchers with `free: false`, grant copies to players with `/redeem admin give Steve <voucher> 1` before they claim.)*
+   *(A fresh install starts with `example.yml`, so adding `welcome.yml` brings the total to `2 vouchers`. For paid or store vouchers with `free: false`, give copies to players with `/redeem admin give Steve <voucher> 1` before they claim.)*
 
 ## Documentation
 
@@ -88,5 +90,6 @@ Other plugins (like **[XaliCrates](https://wiki.xalitoria.com/xali-crates/)**) c
 ## External Resources
 
 - **GitHub**: [Xalitoria/xali-redeem](https://github.com/Xalitoria/xali-redeem) ([Releases](https://github.com/Xalitoria/xali-redeem/releases), [Issues](https://github.com/Xalitoria/xali-redeem/issues), [License](https://github.com/Xalitoria/xali-redeem/blob/main/LICENSE))
+- **Licensing**: The XaliRedeem plugin is licensed under **GPL-3.0-or-later**. The public API (`net.xalitoria.redeem:api`) is licensed under **MPL-2.0**.
 - **Maven Repository**: [maven.xali.host/releases](https://maven.xali.host/releases) (`net.xalitoria.redeem:api`)
 - **Documentation**: [PaperMC Docs](https://docs.papermc.io/paper/), [PlaceholderAPI Wiki](https://wiki.placeholderapi.com/), [LuckPerms Wiki](https://luckperms.net/wiki)
