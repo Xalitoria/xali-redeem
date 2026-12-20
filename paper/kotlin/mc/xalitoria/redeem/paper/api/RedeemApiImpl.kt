@@ -1,6 +1,5 @@
 package mc.xalitoria.redeem.paper.api
 
-import com.xalitoria.util.message.verbatim
 import kotlinx.coroutines.launch
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.data.db.repository.HoldingRepository
@@ -25,17 +24,11 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
     override fun hasVoucher(voucherId: String): Boolean = voucherId.lowercase() in service.vouchers
 
     override fun giveVoucher(player: UUID, voucherId: String, amount: Int): CompletableFuture<Int> = future {
-        val id = voucherId.lowercase()
-        val held = HoldingRepository.give(player, id, amount)
-        service.refreshHoldings(player)
-        held
+        HoldingRepository.give(player, voucherId.lowercase(), amount).also { service.refreshHoldings(player) }
     }
 
     override fun takeVoucher(player: UUID, voucherId: String, amount: Int): CompletableFuture<Int> = future {
-        val id = voucherId.lowercase()
-        val taken = HoldingRepository.take(player, id, amount)
-        service.refreshHoldings(player)
-        taken
+        HoldingRepository.take(player, voucherId.lowercase(), amount).also { service.refreshHoldings(player) }
     }
 
     override fun getVoucherAmount(player: UUID, voucherId: String): CompletableFuture<Int> = future {
@@ -47,13 +40,17 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
     }
 
     override fun giveItem(player: UUID, item: ItemStack, title: String?, source: String?): CompletableFuture<Long> {
-        val displayTitle = title ?: itemDisplayName(item)
-        val reward = PendingReward.builder(displayTitle)
-            .icon(item)
-            .addItem(item)
-            .source(source)
-            .build()
-        return giveReward(player, reward)
+        val displayTitle = title
+            ?: item.itemMeta?.customName()?.let { PlainTextComponentSerializer.plainText().serialize(it) }
+            ?: item.type.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+        return giveReward(
+            player,
+            PendingReward.builder(displayTitle)
+                .icon(item)
+                .addItem(item)
+                .source(source)
+                .build(),
+        )
     }
 
     override fun giveItems(player: UUID, items: List<ItemStack>, title: String, source: String?): CompletableFuture<Long> {
@@ -74,15 +71,12 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
         service.claimPending(player, rewardId)
 
     override fun removePendingReward(player: UUID, rewardId: Long): CompletableFuture<Boolean> = future {
-        val removed = PendingRewardRepository.remove(player, rewardId)
-        if (removed) service.refreshPending(player)
-        removed
+        PendingRewardRepository.remove(player, rewardId).also { if (it) service.refreshPending(player) }
     }
 
     override fun openMenu(player: Player): Boolean {
-        val hook = plugin.menu
-        if (hook == null || !plugin.config.data.menu.enabled) return false
-        return hook.open(player)
+        val hook = plugin.menu ?: return false
+        return plugin.config.data.menu.enabled && hook.open(player)
     }
 
     private fun <T> future(block: suspend () -> T): CompletableFuture<T> {
@@ -95,11 +89,5 @@ class RedeemApiImpl(private val plugin: XaliRedeem) : XaliRedeemApi {
             }
         }
         return result
-    }
-
-    private fun itemDisplayName(item: ItemStack): String {
-        val custom = item.itemMeta?.customName()
-        if (custom != null) return PlainTextComponentSerializer.plainText().serialize(custom).verbatim()
-        return item.type.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }

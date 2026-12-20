@@ -1,16 +1,18 @@
 package mc.xalitoria.redeem.paper.data.config
 
-import com.xalitoria.util.message.SafeFiller
 import com.charleskorn.kaml.YamlComment
-import com.xalitoria.util.message.PageMeta
-import com.xalitoria.util.message.TimeWords
+import com.xalitoria.util.strings.PageMeta
+import com.xalitoria.util.strings.SafeFiller
+import com.xalitoria.util.strings.TimeWords
 import com.xalitoria.util.serial.message.State
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import mc.xalitoria.redeem.paper.voucher.Condition
+import com.xalitoria.util.strings.CommandMessages
+import com.xalitoria.util.strings.Heading
 
 /** What every heading starts with: the same colors in every Xali plugin. */
-private const val HEAD = "{#a0a>}&lXALI{#fff<}&f&lREDEEM &7>"
+private const val HEAD = "${Heading.PREFIX}REDEEM${Heading.SUFFIX}"
 
 private const val PREFIX = "$HEAD "
 
@@ -34,17 +36,17 @@ data class MessageConfig(
     @Serializable
     data class Commands(
         @SerialName("no-permission")
-        val noPermission: String = "You don't have permission to use this command.",
+        val noPermission: String = CommandMessages.NO_PERMISSION,
         @SerialName("player-only")
-        val playerOnly: String = "You must be a player to use this command.",
+        val playerOnly: String = CommandMessages.PLAYER_ONLY,
         @YamlComment("Placeholders: {player}")
         @SerialName("player-not-found")
-        private val playerNotFound: String = "No player called {player} has joined.",
+        private val playerNotFound: String = CommandMessages.PLAYER_NOT_FOUND,
         @YamlComment("Placeholders: {input}")
         @SerialName("not-a-number")
-        private val notANumber: String = "{input} is not a number.",
+        private val notANumber: String = CommandMessages.NOT_A_NUMBER,
         @YamlComment("Placeholders: {usage}")
-        private val usage: String = "Usage: {usage}",
+        private val usage: String = CommandMessages.USAGE,
         @SerialName("menu-off")
         val menuOff: String = "&cThe voucher menu is not turned on; use /redeem list.",
         @YamlComment("Placeholders: {label}")
@@ -71,14 +73,14 @@ data class MessageConfig(
         private val reload: String = "Configuration reloaded: {vouchers|number} {vouchers|plural:voucher,vouchers}.",
         @YamlComment("Placeholders: {reason}")
         @SerialName("reload-failed")
-        private val reloadFailed: String = "The configuration was not reloaded: {reason}",
+        private val reloadFailed: String = CommandMessages.RELOAD_FAIL,
         @YamlComment("Placeholders: {reason}")
         @SerialName("voucher-error")
         private val voucherError: String = "Voucher not loaded, {reason}",
         @YamlComment("Said when /<command> admin debug turns the debug log on or off.")
-        val debug: State = State("Debug logging is on.", "Debug logging is off."),
+        val debug: State = State(CommandMessages.DEBUG_ON, CommandMessages.DEBUG_OFF),
         @SerialName("unexpected-error")
-        val unexpectedError: String = "An unexpected error occurred. Please try again.",
+        val unexpectedError: String = CommandMessages.UNEXPECTED_ERROR,
     ) {
         fun playerNotFound(filler: SafeFiller, name: String): String = filler.fill(playerNotFound, "player" to name)
         fun notANumber(filler: SafeFiller, text: String): String = filler.fill(notANumber, "input" to text)
@@ -195,8 +197,13 @@ data class MessageConfig(
         val clickToRedeem: String = "Click to redeem",
     ) {
         fun header(filler: SafeFiller, page: PageMeta, command: String): String = filler.fillPage(header, page, command)
-        fun entry(filler: SafeFiller, name: String, held: Int, status: String): String =
-            filler.fillExcept(entry, setOf("voucher", "status"), "voucher" to name, "amount" to held, "status" to status)
+        fun entry(filler: SafeFiller, name: String, held: Int, status: String): String = filler.fillExcept(
+            entry,
+            setOf("voucher", "status"),
+            "voucher" to name,
+            "amount"  to held,
+            "status"  to status,
+        )
     }
 
     /** Administrator command feedback templates. */
@@ -204,12 +211,12 @@ data class MessageConfig(
     data class Admin(
         @YamlComment("Placeholders: {menus}")
         @SerialName("menus-reset")
-        private val menusReset: String = "Reset to the shipped version: {menus}. A file that was there is kept beside it as .conf.bak.",
+        private val menusReset: String = CommandMessages.MENUS_RESET,
         @SerialName("menus-current")
-        val menusCurrent: String = "Nothing to reset: that is already the shipped version.",
+        val menusCurrent: String = CommandMessages.MENUS_CURRENT,
         @YamlComment("Placeholders: {menu}, {available}")
         @SerialName("menus-unknown")
-        private val menusUnknown: String = "There is no menu {menu}. The menus: {available}.",
+        private val menusUnknown: String = CommandMessages.MENUS_UNKNOWN,
         @YamlComment("Placeholders: {player}, {amount}, {voucher}, {held}")
         private val given: String = "&aGave {player} {amount} x {voucher}&a; they hold {held}.",
         @YamlComment("Placeholders: {player}, {amount}, {voucher}, {held}")
@@ -255,20 +262,44 @@ data class MessageConfig(
     ) {
         fun menusReset(filler: SafeFiller, menus: String): String = filler.fill(menusReset, "menus" to menus)
         fun menusUnknown(filler: SafeFiller, name: String, menus: String): String = filler.fill(menusUnknown, "menu" to name, "available" to menus)
-        fun given(filler: SafeFiller, player: String, amount: Int, voucher: String, held: Int): String =
-            filler.fillExcept(given, setOf("voucher"), "player" to player, "amount" to amount, "voucher" to voucher, "held" to held)
-        fun taken(filler: SafeFiller, player: String, amount: Int, voucher: String, held: Int): String =
-            filler.fillExcept(taken, setOf("voucher"), "player" to player, "amount" to amount, "voucher" to voucher, "held" to held)
+        fun given(filler: SafeFiller, player: String, amount: Int, voucher: String, held: Int): String = filler.fillExcept(
+            given,
+            setOf("voucher"),
+            "player"  to player,
+            "amount"  to amount,
+            "voucher" to voucher,
+            "held"    to held,
+        )
+        fun taken(filler: SafeFiller, player: String, amount: Int, voucher: String, held: Int): String = filler.fillExcept(
+            taken,
+            setOf("voucher"),
+            "player"  to player,
+            "amount"  to amount,
+            "voucher" to voucher,
+            "held"    to held,
+        )
         fun noneToTake(filler: SafeFiller, player: String, voucher: String): String =
             filler.fillExcept(noneToTake, setOf("voucher"), "player" to player, "voucher" to voucher)
         fun received(filler: SafeFiller, amount: Int, voucher: String): String =
             filler.fillExcept(received, setOf("voucher"), "amount" to amount, "voucher" to voucher)
         fun balanceHeader(filler: SafeFiller, player: String): String = filler.fill(balanceHeader, "player" to player)
-        fun balanceEntry(filler: SafeFiller, voucher: String, held: Int, redeemed: Int, last: String): String =
-            filler.fillExcept(balanceEntry, setOf("voucher", "last"), "voucher" to voucher, "held" to held, "redeemed" to redeemed, "last" to last)
+        fun balanceEntry(filler: SafeFiller, voucher: String, held: Int, redeemed: Int, last: String): String = filler.fillExcept(
+            balanceEntry,
+            setOf("voucher", "last"),
+            "voucher"  to voucher,
+            "held"     to held,
+            "redeemed" to redeemed,
+            "last"     to last,
+        )
         fun pendingHeader(filler: SafeFiller, player: String): String = filler.fill(pendingHeader, "player" to player)
-        fun pendingEntry(filler: SafeFiller, id: Long, title: String, items: Int, source: String): String =
-            filler.fillExcept(pendingEntry, setOf("reward"), "id" to id, "reward" to title, "items" to items, "source" to source)
+        fun pendingEntry(filler: SafeFiller, id: Long, title: String, items: Int, source: String): String = filler.fillExcept(
+            pendingEntry,
+            setOf("reward"),
+            "id"     to id,
+            "reward" to title,
+            "items"  to items,
+            "source" to source,
+        )
         fun reset(filler: SafeFiller, player: String, voucher: String): String =
             filler.fillExcept(reset, setOf("voucher"), "player" to player, "voucher" to voucher)
         fun nothingToReset(filler: SafeFiller, player: String, voucher: String): String =

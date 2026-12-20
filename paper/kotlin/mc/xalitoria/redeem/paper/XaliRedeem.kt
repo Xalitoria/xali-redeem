@@ -1,25 +1,32 @@
 package mc.xalitoria.redeem.paper
 
-import com.xalitoria.util.bukkit.runTask
-import com.xalitoria.util.bukkit.coroutineScope
-import com.xalitoria.util.bukkit.register
 import com.xalitoria.util.config.YamlFile
-import com.xalitoria.util.message.SafeFiller
-import com.xalitoria.util.message.localeOf
-import com.xalitoria.util.message.*
+import com.xalitoria.util.message.fail
+import com.xalitoria.util.message.info
+import com.xalitoria.util.paper.coroutineScope
+import com.xalitoria.util.paper.register
+import com.xalitoria.util.paper.runTask
+import com.xalitoria.util.strings.SafeFiller
+import com.xalitoria.util.strings.formatArgs
+import com.xalitoria.util.strings.localeOf
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import mc.xalitoria.redeem.paper.api.RedeemApiImpl
 import mc.xalitoria.redeem.paper.command.RedeemCommand
 import mc.xalitoria.redeem.paper.data.config.MainConfig
 import mc.xalitoria.redeem.paper.data.config.MessageConfig
 import mc.xalitoria.redeem.paper.data.constants.Permissions
 import mc.xalitoria.redeem.paper.data.db.DatabaseManager
+import mc.xalitoria.redeem.paper.data.db.repository.PendingRewardRepository
 import mc.xalitoria.redeem.paper.external.MenuHook
 import mc.xalitoria.redeem.paper.external.RedeemExpansion
 import mc.xalitoria.redeem.paper.listener.PlayerListener
@@ -30,13 +37,16 @@ import org.bukkit.permissions.Permission
 import org.bukkit.permissions.PermissionDefault
 import org.bukkit.plugin.ServicePriority
 import org.bukkit.plugin.java.JavaPlugin
+import java.util.Locale
 import kotlin.time.Duration.Companion.minutes
 
 /** Paper/Folia entry point for XaliRedeem: loads vouchers and pending rewards, registers commands, hooks XaliMenu/PlaceholderAPI, and exposes [XaliRedeemApi]. */
 class XaliRedeem : JavaPlugin() {
+    @Volatile
     lateinit var config: YamlFile<MainConfig>
         private set
 
+    @Volatile
     lateinit var messageConfig: YamlFile<MessageConfig>
         private set
 
@@ -48,7 +58,7 @@ class XaliRedeem : JavaPlugin() {
 
     /** Fills the `{name}`s of the language file's messages, writing numbers and times the way its language does. */
     @Volatile
-    var filler: SafeFiller = SafeFiller(java.util.Locale.US)
+    var filler: SafeFiller = SafeFiller(Locale.US)
         private set
 
     private fun rebuildFiller() {
@@ -99,7 +109,7 @@ class XaliRedeem : JavaPlugin() {
         loadVouchers()
         pm.registerEvents(PlayerListener(this), this)
         // Players already online (a plugin reload) have their vouchers read now.
-        server.onlinePlayers.forEach { player -> scope.launch { runCatching { service.load(player.uniqueId) } } }
+        server.onlinePlayers.forEach { player -> scope.launch { try { service.load(player.uniqueId) } catch (e: CancellationException) { throw e } catch (_: Exception) {} } }
 
         if (hasPlaceholders) {
             expansion = RedeemExpansion(this).also { it.register() }
@@ -114,7 +124,7 @@ class XaliRedeem : JavaPlugin() {
         scope.launch {
             while (isActive) {
                 delay(30.minutes)
-                runCatching { mc.xalitoria.redeem.paper.data.db.repository.PendingRewardRepository.purgeExpired() }
+                runCatching { PendingRewardRepository.purgeExpired() }
                     .onFailure { logger.warning("Could not purge expired pending rewards: ${it.message}") }
             }
         }
@@ -133,9 +143,9 @@ class XaliRedeem : JavaPlugin() {
         if (::scope.isInitialized) {
             scope.cancel("XaliRedeem is disabling")
             // Let any in-flight NonCancellable DB refunds/unclaims finish before closing the pool.
-            kotlinx.coroutines.runBlocking {
-                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+            runBlocking {
+                withTimeoutOrNull(5_000L) {
+                    scope.coroutineContext[Job]?.cancelAndJoin()
                 }
             }
         }
@@ -155,9 +165,7 @@ class XaliRedeem : JavaPlugin() {
         rebuildFiller()
         applyDebug()
         enableMenu()
-        val count = loadVouchers()
-        debug("Reloaded")
-        return count
+        return loadVouchers().also { debug("Reloaded") }
     }
 
     /** Reads the vouchers folder, writing the example into it on a first start; the number of vouchers that loaded. */
@@ -179,9 +187,7 @@ class XaliRedeem : JavaPlugin() {
     private fun enableMenu() {
         val settings = config.data.menu
         if (!settings.enabled) {
-            if (menu != null) {
-                logger.info("menu.enabled is off: /redeem lists the vouchers in chat. XaliMenu keeps the menu until the server restarts.")
-            }
+            if (menu != null) logger.info("menu.enabled is off: /redeem lists the vouchers in chat. XaliMenu keeps the menu until the server restarts.")
             return
         }
         menu?.let { connected ->
@@ -219,7 +225,7 @@ class XaliRedeem : JavaPlugin() {
                     } else {
                         "$file was written by an earlier XaliRedeem and is not used any more: the menu opened is $shipped. " +
                             if (left.oldDefault) "It is an old default that XaliMenu cannot draw (layout and legend became matrix): delete it." else "Delete it, or keep it as your own menu and set menu.name to \"${left.file}\"."
-                    },
+                    }
                 )
             }
         } catch (e: Exception) {

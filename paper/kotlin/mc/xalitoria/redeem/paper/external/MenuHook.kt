@@ -1,6 +1,7 @@
 package mc.xalitoria.redeem.paper.external
 
 import mc.xalitoria.redeem.paper.XaliRedeem
+import mc.xalitoria.redeem.paper.data.constants.Permissions
 import mc.xalitoria.redeem.paper.voucher.Status
 import net.xalitoria.menu.Action
 import net.xalitoria.menu.Catalog
@@ -9,8 +10,11 @@ import net.xalitoria.menu.MenuContext
 import net.xalitoria.menu.XaliMenuApi
 import org.bukkit.Material
 import org.bukkit.entity.Player
+import org.bukkit.inventory.BlockInventoryHolder
 import org.bukkit.inventory.ItemStack
-import kotlin.io.path.exists
+import org.bukkit.inventory.meta.BlockStateMeta
+import org.bukkit.inventory.meta.BundleMeta
+import java.nio.file.Path
 
 /**
  * XaliMenu's side of this plugin. It is only made when `menu.enabled` is on and XaliMenu is installed, because it loads XaliMenu's
@@ -29,7 +33,7 @@ class MenuHook(private val plugin: XaliRedeem) {
     }
 
     /** The folder this plugin keeps its menu in, which XaliMenu reads as the namespace `xaliredeem`. */
-    val menuFolder: java.nio.file.Path get() = plugin.dataPath.resolve("menus")
+    val menuFolder: Path get() = plugin.dataPath.resolve("menus")
 
     /** Has XaliMenu read [menuFolder] (the menu is `xaliredeem:vouchers`). Returns the namespace in effect. */
     fun registerMenus(): String = api.registerMenuFolder(plugin, menuFolder.toFile())
@@ -76,26 +80,25 @@ class MenuHook(private val plugin: XaliRedeem) {
         override fun elements(ctx: MenuContext): List<Map<String, String>> {
             val staticEntries = plugin.service.entries(ctx.player).map { entry ->
                 mapOf(
-                    "id" to entry.voucher.id,
-                    "name" to entry.voucher.name,
+                    "id"       to entry.voucher.id,
+                    "name"     to entry.voucher.name,
                     "material" to entry.voucher.config.material,
-                    "amount" to entry.holding.amount.toString(),
+                    "amount"   to entry.holding.amount.toString(),
                     "redeemed" to entry.holding.redeemed.toString(),
-                    "ready" to (entry.status == Status.Ready).toString(),
-                    "pending" to "false",
+                    "ready"    to (entry.status == Status.Ready).toString(),
+                    "pending"  to "false",
                 )
             }
             val dynamicEntries = plugin.service.pendingEntries(ctx.player).map { entry ->
                 val stored = entry.stored
-                val count = stored.reward.items.sumOf { it.amount }.coerceAtLeast(1)
                 mapOf(
-                    "id" to entry.syntheticId,
-                    "name" to stored.reward.title,
+                    "id"       to entry.syntheticId,
+                    "name"     to stored.reward.title,
                     "material" to "xaliredeem:pending/${stored.id}",
-                    "amount" to count.toString(),
+                    "amount"   to stored.reward.items.sumOf { it.amount }.coerceAtLeast(1).toString(),
                     "redeemed" to "0",
-                    "ready" to (entry.status == Status.Ready).toString(),
-                    "pending" to "true",
+                    "ready"    to (entry.status == Status.Ready).toString(),
+                    "pending"  to "true",
                 )
             }
             return dynamicEntries + staticEntries
@@ -110,8 +113,7 @@ class MenuHook(private val plugin: XaliRedeem) {
             if (!id.startsWith("pending/")) return null
             val rewardId = id.removePrefix("pending/").toLongOrNull() ?: return null
             val stored = plugin.service.pendingById(rewardId) ?: return null
-            val icon = stored.reward.icon ?: stored.reward.items.firstOrNull() ?: ItemStack(Material.CHEST)
-            return icon.clone().also(::stripDisplayPdc)
+            return (stored.reward.icon ?: stored.reward.items.firstOrNull() ?: ItemStack(Material.CHEST)).clone().also(::stripDisplayPdc)
         }
 
         private fun stripDisplayPdc(stack: ItemStack, depth: Int = 0) {
@@ -120,21 +122,17 @@ class MenuHook(private val plugin: XaliRedeem) {
             val pdc = meta.persistentDataContainer
             for (key in pdc.keys.toList()) pdc.remove(key)
             when (meta) {
-                is org.bukkit.inventory.meta.BundleMeta -> {
-                    meta.setItems(meta.items.map { it.clone().also { c -> stripDisplayPdc(c, depth + 1) } })
-                }
-                is org.bukkit.inventory.meta.BlockStateMeta -> {
-                    if (meta.hasBlockState()) {
-                        val state = meta.blockState
-                        if (state is org.bukkit.inventory.BlockInventoryHolder) {
-                            val inv = state.inventory
-                            for (i in 0 until inv.size) {
-                                val inner = inv.getItem(i) ?: continue
-                                if (inner.isEmpty) continue
-                                inv.setItem(i, inner.clone().also { stripDisplayPdc(it, depth + 1) })
-                            }
-                            meta.blockState = state
+                is BundleMeta -> meta.setItems(meta.items.map { it.clone().also { c -> stripDisplayPdc(c, depth + 1) } })
+                is BlockStateMeta -> if (meta.hasBlockState()) {
+                    val state = meta.blockState
+                    if (state is BlockInventoryHolder) {
+                        val inv = state.inventory
+                        for (i in 0 until inv.size) {
+                            val inner = inv.getItem(i) ?: continue
+                            if (inner.isEmpty) continue
+                            inv.setItem(i, inner.clone().also { stripDisplayPdc(it, depth + 1) })
                         }
+                        meta.blockState = state
                     }
                 }
             }
@@ -145,7 +143,7 @@ class MenuHook(private val plugin: XaliRedeem) {
     /** `{ type = "xaliredeem:redeem", voucher = "{id}" }`: redeems the voucher or pending reward, and draws the menu again. */
     private class RedeemAction(private val plugin: XaliRedeem, private val voucher: String) : Action {
         override fun run(ctx: MenuContext) {
-            if (!ctx.player.hasPermission(mc.xalitoria.redeem.paper.data.constants.Permissions.USE)) {
+            if (!ctx.player.hasPermission(Permissions.USE)) {
                 ctx.player.sendMessage(ctx.component(plugin.messageConfig.data.commands.noPermission))
                 ctx.abort()
                 return
@@ -160,13 +158,13 @@ class MenuHook(private val plugin: XaliRedeem) {
 
         /** What an element holds, with an example of each, for the editor. */
         private val VALUES = mapOf(
-            "id" to "starter",
-            "name" to "Starter Crate",
+            "id"       to "starter",
+            "name"     to "Starter Crate",
             "material" to "chest",
-            "amount" to "2",
+            "amount"   to "2",
             "redeemed" to "0",
-            "ready" to "true",
-            "pending" to "false",
+            "ready"    to "true",
+            "pending"  to "false",
         )
     }
 }

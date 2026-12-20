@@ -21,7 +21,7 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun aMissingMenuIsWrittenAndOneThatIsThereIsLeftAlone() {
+    fun `a missing menu is written and one that is there is left alone`() {
         val first = mapOf("a" to "title = \"A\"\n", "b" to "title = \"B\"\n")
         assertEquals(listOf("a", "b"), ShippedMenus.write(own, first))
         assertEquals(emptyList(), shared.toFile().list()!!.toList(), "nothing goes into the server's menus folder")
@@ -35,7 +35,7 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun aResetWritesTheShippedMenuAndKeepsWhatWasThereAsABackup() {
+    fun `a reset writes the shipped menu and keeps what was there as a backup`() {
         val shipped = mapOf("a" to "title = \"A\"\n", "b" to "title = \"B\"\n")
         ShippedMenus.write(own, shipped)
         own.resolve("a.conf").writeText("title = \"mine\"\n")
@@ -51,7 +51,7 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun aResetThatCannotWriteLeavesTheOldFileWhereItWas() {
+    fun `a reset that cannot write leaves the old file where it was`() {
         ShippedMenus.write(own, mapOf("a" to "title = \"A\"\n"))
         own.resolve("a.conf").writeText("title = \"mine\"\n")
         // Nothing can be written where a folder is.
@@ -62,20 +62,20 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun theMenusHaveNoNameThatRepeatsTheNamespace() {
+    fun `the menus have no name that repeats the namespace`() {
         assertEquals(listOf("vouchers"), ShippedMenus.NAMES)
         assertEquals("xaliredeem:vouchers", ShippedMenus.id("vouchers"))
     }
 
     @Test
-    fun aConfigThatNamesAMenuTheOldWayStillFindsIt() {
+    fun `a config that names a menu the old way still finds it`() {
         assertEquals("vouchers", ShippedMenus.current("redeem"))
         assertEquals("vouchers", ShippedMenus.current("xaliredeem:vouchers"))
         assertEquals("my-menu", ShippedMenus.current("my-menu"), "a menu of the server's own is not renamed")
     }
 
     @Test
-    fun whatAnEarlierVersionWroteIntoTheServersFolderIsToldAndAnOldDefaultIsMarked() {
+    fun `what an earlier version wrote into the server's folder is told and an old default is marked`() {
         shared.resolve("redeem.conf").writeText("title = \"old\"\nlayout = [\"#########\"]\nlegend { \"#\" = border }\n")
         shared.resolve("unrelated.conf").writeText("title = \"x\"\n")
         assertEquals(listOf(ShippedMenus.Leftover("redeem", "vouchers", true)), ShippedMenus.leftovers(shared))
@@ -84,18 +84,17 @@ class ShippedMenusTest {
     }
 
     @Test
-    fun nothingIsToldWhenTheServersFolderHasNoSuchFile() {
+    fun `nothing is told when the server's folder has no such file`() {
         assertEquals(emptyList(), ShippedMenus.leftovers(shared))
     }
 
     @Test
-    fun everyMenuIsInTheJarDrawsItsBorderWithAMatrixAndOnlyOpensMenusThatExist() {
+    fun `every menu is in the jar draws its border with a matrix and only opens menus that exist`() {
         for (name in ShippedMenus.NAMES) {
             val text = requireNotNull(ShippedMenus::class.java.getResourceAsStream("/menu/$name.conf")) { "$name.conf is not a resource" }.use { String(it.readAllBytes()) }
             assertFalse(Regex("(?m)^(layout|legend)\\b").containsMatchIn(text), "$name.conf has a menu-level layout or legend: XaliMenu ignores them")
-            for (target in Regex("menu = \"xaliredeem:([a-z0-9-]+)\"").findAll(text).map { it.groupValues[1] }) {
+            for (target in Regex("menu = \"xaliredeem:([a-z0-9-]+)\"").findAll(text).map { it.groupValues[1] })
                 assertTrue(target in ShippedMenus.NAMES, "$name.conf opens xaliredeem:$target, which is not shipped")
-            }
         }
     }
 }

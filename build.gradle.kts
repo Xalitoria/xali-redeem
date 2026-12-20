@@ -15,7 +15,7 @@ subprojects {
         "paper" -> "mc.xalitoria.redeem.paper"
         else -> error("No group for $path")
     }
-    version = "0.7.2"
+    version = "0.7.3"
 }
 
 tasks.named("build") {
@@ -26,7 +26,8 @@ paper {
     name = "XaliRedeem"
     main = "mc.xalitoria.redeem.paper.XaliRedeem"
     prefix = "XaliRedeem"
-    author = "audizian"
+    author = "Xalitoria"
+    authors += "audizian"
     website = "https://github.com/Xalitoria/xali-redeem"
     description = "Vouchers redeemed from a menu or a command, with conditions such as inventory space and permissions."
     apiVersion = "26.2"

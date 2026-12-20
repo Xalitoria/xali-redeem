@@ -4,6 +4,7 @@ import mc.xalitoria.redeem.paper.data.db.DatabaseManager.dbTransaction
 import mc.xalitoria.redeem.paper.data.db.tables.HoldingTable
 import mc.xalitoria.redeem.paper.data.model.Consume
 import mc.xalitoria.redeem.paper.data.model.Holding
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -53,28 +54,28 @@ object HoldingRepository {
                 it[HoldingTable.amount] = HoldingTable.amount + amount
             }
             if (updated == 0) {
-                val exists = !HoldingTable.select(HoldingTable.player)
-                    .where { (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }
-                    .limit(1).empty()
-                if (exists) {
+                if (!HoldingTable.select(HoldingTable.player)
+                        .where { (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }
+                        .limit(1).empty()
+                ) {
                     HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
                         it[HoldingTable.amount] = Int.MAX_VALUE
                     }
                     return@dbTransaction Int.MAX_VALUE
                 }
-                val inserted = HoldingTable.insertIgnore {
-                    it[HoldingTable.player] = id
-                    it[HoldingTable.voucher] = voucher
-                    it[HoldingTable.amount] = amount
-                }
-                if (inserted.insertedCount > 0) return@dbTransaction amount
+                if (HoldingTable.insertIgnore {
+                        it[HoldingTable.player] = id
+                        it[HoldingTable.voucher] = voucher
+                        it[HoldingTable.amount] = amount
+                    }.insertedCount > 0
+                ) return@dbTransaction amount
                 // Another server inserted concurrently; retry saturating add.
-                val retried = HoldingTable.update({
-                    (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount lessEq Int.MAX_VALUE - amount)
-                }) {
-                    it[HoldingTable.amount] = HoldingTable.amount + amount
-                }
-                if (retried == 0) {
+                if (HoldingTable.update({
+                        (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and (HoldingTable.amount lessEq Int.MAX_VALUE - amount)
+                    }) {
+                        it[HoldingTable.amount] = HoldingTable.amount + amount
+                    } == 0
+                ) {
                     HoldingTable.update({ (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) }) {
                         it[HoldingTable.amount] = Int.MAX_VALUE
                     }
@@ -92,16 +93,12 @@ object HoldingRepository {
         require(amount >= 1) { "amount must be at least 1" }
         return dbTransaction {
             val id = player.toKotlinUuid()
-            val where = { extra: org.jetbrains.exposed.v1.core.Op<Boolean> ->
-                (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and extra
-            }
-            if (HoldingTable.update({ where(HoldingTable.amount greaterEq amount) }) { it[HoldingTable.amount] = HoldingTable.amount - amount } > 0) {
-                amount
-            } else {
-                // They hold fewer: the last of what they have goes. Another server may take it first, which leaves 0 to take.
-                val held = read(player, voucher)?.amount ?: 0
-                if (held > 0 && HoldingTable.update({ where(HoldingTable.amount eq held) }) { it[HoldingTable.amount] = 0 } > 0) held else 0
-            }
+            val where = { extra: Op<Boolean> -> (HoldingTable.player eq id) and (HoldingTable.voucher eq voucher) and extra }
+            if (HoldingTable.update({ where(HoldingTable.amount greaterEq amount) }) { it[HoldingTable.amount] = HoldingTable.amount - amount } > 0)
+                return@dbTransaction amount
+            // They hold fewer: the last of what they have goes. Another server may take it first, which leaves 0 to take.
+            val held = read(player, voucher)?.amount ?: 0
+            if (held > 0 && HoldingTable.update({ where(HoldingTable.amount eq held) }) { it[HoldingTable.amount] = 0 } > 0) held else 0
         }
     }
 

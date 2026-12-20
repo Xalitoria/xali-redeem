@@ -1,8 +1,8 @@
 package mc.xalitoria.redeem.paper.data.db
 
+import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.util.database.Databases
 import com.xalitoria.util.database.inTransaction
-import com.xalitoria.util.config.DatabaseConfig
 import com.zaxxer.hikari.HikariDataSource
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.XaliRedeem.Companion.debug

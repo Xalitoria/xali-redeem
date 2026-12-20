@@ -38,8 +38,8 @@ data class ItemReward(
         require(amount in 1..MAX_AMOUNT) { "an item's amount is from 1 to $MAX_AMOUNT" }
     }
 
-    private companion object {
-        const val MAX_AMOUNT = 2304
+    companion object {
+        private const val MAX_AMOUNT = 2304
     }
 }
 

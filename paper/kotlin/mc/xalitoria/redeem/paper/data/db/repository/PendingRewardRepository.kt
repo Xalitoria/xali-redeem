@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.UUID
+import java.util.zip.GZIPInputStream
 import kotlin.uuid.toJavaUuid
 import kotlin.uuid.toKotlinUuid
 
@@ -58,14 +59,12 @@ data class PendingRecord(
             .source(source)
             .expiresAt(expiresAt)
         iconBytes?.let { bytes ->
-            if (PendingRewardRepository.isSafeItemBytes(bytes)) {
-                runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull()?.let { builder.icon(it) }
-            }
+            if (PendingRewardRepository.isSafeItemBytes(bytes))
+                runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull()?.let(builder::icon)
         }
-        val items = itemBytes.mapNotNull { bytes ->
+        builder.items(itemBytes.mapNotNull { bytes ->
             if (PendingRewardRepository.isSafeItemBytes(bytes)) runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull() else null
-        }
-        builder.items(items)
+        })
         return StoredReward(id, player, builder.build(), createdAt)
     }
 
@@ -116,7 +115,7 @@ object PendingRewardRepository {
         if (bytes.isEmpty() || bytes.size > MAX_ITEM_BYTES) return false
         if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
             return runCatching {
-                java.util.zip.GZIPInputStream(ByteArrayInputStream(bytes)).use { gz ->
+                GZIPInputStream(ByteArrayInputStream(bytes)).use { gz ->
                     val buf = ByteArray(8192)
                     var total = 0
                     while (true) {
@@ -229,16 +228,16 @@ object PendingRewardRepository {
 
     /** Atomically marks [id] as claimed if it belongs to [player], is unclaimed, and is not expired. */
     suspend fun claim(player: UUID, id: Long, now: Long = System.currentTimeMillis()): PendingRecord? = dbTransaction {
-        val updated = PendingRewardTable.update({
-            (PendingRewardTable.id eq id) and
-                (PendingRewardTable.player eq player.toKotlinUuid()) and
-                (PendingRewardTable.claimed eq false) and
-                ((PendingRewardTable.expiresAt eq 0L) or (PendingRewardTable.expiresAt greater now))
-        }) {
-            it[claimed] = true
-            it[claimedAt] = now
-        }
-        if (updated == 0) return@dbTransaction null
+        if (PendingRewardTable.update({
+                (PendingRewardTable.id eq id) and
+                    (PendingRewardTable.player eq player.toKotlinUuid()) and
+                    (PendingRewardTable.claimed eq false) and
+                    ((PendingRewardTable.expiresAt eq 0L) or (PendingRewardTable.expiresAt greater now))
+            }) {
+                it[claimed] = true
+                it[claimedAt] = now
+            } == 0
+        ) return@dbTransaction null
         PendingRewardTable.selectAll()
             .where { PendingRewardTable.id eq id }
             .singleOrNull()?.toRecord()

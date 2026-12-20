@@ -4,6 +4,7 @@ import com.charleskorn.kaml.PolymorphismStyle
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlException
+import kotlinx.serialization.SerializationException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -26,11 +27,10 @@ object Vouchers {
      * condition needs.
      */
     fun load(directory: Path, placeholders: Boolean): Loaded {
-        if (!directory.exists()) return Loaded(emptyMap(), emptyList())
+        if (!directory.exists()) return Loaded(emptyMap(), [])
         val vouchers = sortedMapOf<String, Voucher>()
         val errors = ArrayList<String>()
-        val files = directory.listDirectoryEntries().filter { it.isRegularFile() && it.extension.equals("yml", ignoreCase = true) }.sortedBy { it.fileName.toString() }
-        for (file in files) {
+        for (file in directory.listDirectoryEntries().filter { it.isRegularFile() && it.extension.equals("yml", ignoreCase = true) }.sortedBy { it.fileName.toString() }) {
             val id = file.nameWithoutExtension
             try {
                 val voucher = parse(id, Files.readString(file), placeholders)
@@ -39,7 +39,7 @@ object Vouchers {
                 errors += "${file.fileName}: ${e.message}"
             } catch (e: IllegalArgumentException) {
                 errors += "${file.fileName}: ${e.message}"
-            } catch (e: kotlinx.serialization.SerializationException) {
+            } catch (e: SerializationException) {
                 errors += "${file.fileName}: ${e.message}"
             }
         }

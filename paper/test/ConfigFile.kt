@@ -1,14 +1,14 @@
-import com.xalitoria.util.message.SafeFiller
-import java.util.Locale
-import com.xalitoria.util.message.TimeWords
 import com.xalitoria.util.config.DatabaseType
 import com.xalitoria.util.config.YamlFile
 import com.xalitoria.util.config.databaseType
 import com.xalitoria.util.kotlin.parseDuration
+import com.xalitoria.util.strings.SafeFiller
+import com.xalitoria.util.strings.TimeWords
 import mc.xalitoria.redeem.paper.data.config.MainConfig
 import mc.xalitoria.redeem.paper.data.config.MessageConfig
 import mc.xalitoria.redeem.paper.voucher.Condition
 import java.nio.file.Files
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

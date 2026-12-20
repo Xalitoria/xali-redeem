@@ -12,7 +12,7 @@ import org.bukkit.OfflinePlayer
  */
 class RedeemExpansion(private val plugin: XaliRedeem) : PlaceholderExpansion() {
     override fun getIdentifier() = "xredeem"
-    override fun getAuthor() = "audizian"
+    override fun getAuthor() = "Xalitoria"
     override fun getVersion() = plugin.pluginMeta.version
     override fun persist() = true
 
@@ -41,8 +41,7 @@ class RedeemExpansion(private val plugin: XaliRedeem) : PlaceholderExpansion() {
                 val stored = service.pendingById(rewardId)?.takeIf { offline != null && it.player == offline.uniqueId } ?: return ""
                 return stored.reward.description.getOrNull(line - 1).orEmpty()
             }
-            val voucher = service.vouchers[targetId.lowercase()] ?: return ""
-            return voucher.config.description.getOrNull(line - 1).orEmpty()
+            return service.vouchers[targetId.lowercase()]?.config?.description?.getOrNull(line - 1).orEmpty()
         }
         if (rest.startsWith(PendingEntry.PENDING_PREFIX, ignoreCase = true)) {
             val rewardId = rest.substring(PendingEntry.PENDING_PREFIX.length).toLongOrNull() ?: return ""

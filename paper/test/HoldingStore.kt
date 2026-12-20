@@ -33,7 +33,7 @@ class HoldingStore {
         DatabaseManager.attach(HikariDataSource(config), MainConfig().database)
     }
 
-    private fun run(block: suspend () -> Unit) = runBlocking { block() }
+    private fun run(block: suspend () -> Unit) = runBlocking<Unit> { block() }
 
     @Test
     fun `vouchers are given and taken`() = run {

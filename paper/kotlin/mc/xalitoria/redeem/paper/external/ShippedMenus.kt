@@ -13,7 +13,7 @@ object ShippedMenus {
     const val NAMESPACE = "xaliredeem"
 
     /** The names of the menus, each `xaliredeem:<name>`: the namespace says whose they are, so no name repeats it. */
-    val NAMES = listOf("vouchers")
+    val NAMES = ["vouchers"]
 
     /** The id of the shipped menu [name]. */
     fun id(name: String): String = "$NAMESPACE:$name"
@@ -49,22 +49,18 @@ object ShippedMenus {
         for ([name, text] in menus) {
             val file = folder.resolve("$name.conf")
             if (file.exists() && (!replace || file.readText(Charsets.UTF_8) == text)) continue
-            put(folder, name, text)
+            // Write in full first, so a write that fails leaves the old file where it was.
+            val staged = folder.resolve("$name.conf.tmp")
+            try {
+                staged.writeText(text, Charsets.UTF_8)
+                backUp(folder, name)
+                staged.moveTo(file, overwrite = true)
+            } finally {
+                staged.deleteIfExists()
+            }
             written.add(name)
         }
         return written
-    }
-
-    /** Writes [text] as `<name>.conf`, setting aside a file that is there. It is written in full first, so that a write that fails leaves the old file where it was. */
-    private fun put(folder: Path, name: String, text: String) {
-        val staged = folder.resolve("$name.conf.tmp")
-        try {
-            staged.writeText(text, Charsets.UTF_8)
-            backUp(folder, name)
-            staged.moveTo(folder.resolve("$name.conf"), overwrite = true)
-        } finally {
-            staged.deleteIfExists()
-        }
     }
 
     /** A file in XaliMenu's own folder that an earlier version wrote: its [file] name, the menu it was ([menu]), and whether it is an [oldDefault] XaliMenu cannot draw. */

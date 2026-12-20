@@ -42,8 +42,17 @@ class PendingReward internal constructor(
 
     val items: List<ItemStack> get() = Collections.unmodifiableList(rewardItems.map { it.clone() })
 
-    /** Effective empty inventory slots required when claiming this reward. */
-    fun effectiveRequiredSlots(): Int = if (requiredSlots >= 0) requiredSlots else rewardItems.size
+    /** Effective empty inventory slots required when claiming this reward, accounting for stack sizes > [ItemStack.getMaxStackSize]. */
+    fun effectiveRequiredSlots(): Int {
+        if (requiredSlots >= 0) return requiredSlots
+        var slots = 0
+        for (item in rewardItems) {
+            if (item.isEmpty || item.amount <= 0) continue
+            val maxStack = item.maxStackSize.coerceAtLeast(1)
+            slots += (item.amount + maxStack - 1) / maxStack
+        }
+        return slots
+    }
 
     /** Fluent builder for constructing an immutable [PendingReward]. */
     class Builder(private val title: String) {

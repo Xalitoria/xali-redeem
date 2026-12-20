@@ -3,7 +3,10 @@ package mc.xalitoria.redeem.paper.service
 import com.xalitoria.util.cache.OfflineCache
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.send
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.XaliRedeem.Companion.debug
 import mc.xalitoria.redeem.paper.data.db.DatabaseManager.dbTransaction
@@ -114,9 +117,7 @@ class RedeemService(private val plugin: XaliRedeem) {
     suspend fun loadHoldings(player: UUID) {
         val read = HoldingRepository.of(player)
         synchronized(cacheLock) {
-            if (plugin.server.getPlayer(player) != null) {
-                holdings[player] = read
-            }
+            if (plugin.server.getPlayer(player) != null) holdings[player] = read
         }
     }
 
@@ -173,17 +174,15 @@ class RedeemService(private val plugin: XaliRedeem) {
 
     fun status(player: Player, voucher: Voucher, now: Long = System.currentTimeMillis()): Status {
         heldStatus(holding(player.uniqueId, voucher.id), voucher, now)?.let { return it }
-        for (condition in voucher.config.conditions) {
+        for (condition in voucher.config.conditions)
             if (!condition.test(player)) return Status.Blocked(msg.conditions.failure(plugin.filler, condition))
-        }
         return Status.Ready
     }
 
     fun pendingStatus(player: Player, stored: StoredReward): Status {
         val needed = stored.reward.effectiveRequiredSlots()
-        if (needed > 0 && freeSlots(player) < needed) {
+        if (needed > 0 && freeSlots(player) < needed)
             return Status.Blocked(msg.redeem.pendingNeedSpace(plugin.filler, needed, stored.reward.title))
-        }
         return Status.Ready
     }
 
@@ -283,14 +282,11 @@ class RedeemService(private val plugin: XaliRedeem) {
 
     /** Stores an ad-hoc [reward] for [player] in the database and notifies them if online. */
     suspend fun givePending(player: UUID, reward: PendingReward): Long {
-        val record = PendingRecord.fromReward(player, reward, System.currentTimeMillis())
-        val id = PendingRewardRepository.insert(record)
+        val id = PendingRewardRepository.insert(PendingRecord.fromReward(player, reward, System.currentTimeMillis()))
         debug("Stored pending reward #{0} ({1}) for {2} from {3}", id, reward.title, player, reward.source ?: "api")
         val online = plugin.server.getPlayer(player)
         if (online != null) {
-            if (reward.notify) {
-                online.scheduler.run(plugin, { online send msg.redeem.pendingReceived(plugin.filler, reward.title) }, null)
-            }
+            if (reward.notify) online.scheduler.run(plugin, { online send msg.redeem.pendingReceived(plugin.filler, reward.title) }, null)
             refreshPending(player)
         }
         return id
@@ -325,10 +321,10 @@ class RedeemService(private val plugin: XaliRedeem) {
             var claimedRecord: PendingRecord? = null
             var lockReleased = false
             try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                withContext(NonCancellable) {
                     val claimed = PendingRewardRepository.claim(player.uniqueId, rewardId, System.currentTimeMillis())
                     if (claimed == null) {
-                        if (pending.containsKey(player.uniqueId)) runCatching { loadPending(player.uniqueId) }
+                        if (pending.containsKey(player.uniqueId)) try { loadPending(player.uniqueId) } catch (_: Exception) {}
                         lockReleased = true
                         onPlayer(player, lock, after, onRetired = { future.complete(false) }) {
                             player send msg.redeem.pendingNotFound
@@ -338,37 +334,37 @@ class RedeemService(private val plugin: XaliRedeem) {
                     }
                     claimedRecord = claimed
                     val stored = claimed.toStoredReward()
-                    if (pending.containsKey(player.uniqueId)) runCatching { loadPending(player.uniqueId) }
+                    if (pending.containsKey(player.uniqueId)) try { loadPending(player.uniqueId) } catch (_: Exception) {}
+                    claimedRecord = null
                     val state = deliverPending(player, stored)
                     if (state == DeliveryState.PRECHECK_FAILED) {
                         PendingRewardRepository.unclaim(player.uniqueId, claimed.id)
-                        if (pending.containsKey(player.uniqueId)) runCatching { loadPending(player.uniqueId) }
+                        if (pending.containsKey(player.uniqueId)) try { loadPending(player.uniqueId) } catch (_: Exception) {}
                     }
                     future.complete(state == DeliveryState.DELIVERED)
                     releaseBusy(player.uniqueId, lock)
                     lockReleased = true
-                    if (after != null && player.isOnline && player.isConnected) {
-                        runCatching { player.scheduler.run(plugin, { after.run() }, null) }
-                    }
+                    if (after != null && player.isOnline && player.isConnected)
+                        try { player.scheduler.run(plugin, { after.run() }, null) } catch (_: Exception) {}
                 }
             } catch (e: Throwable) {
                 plugin.logger.fail("Failed to claim pending reward #$rewardId for ${player.name}", e)
                 val record = claimedRecord
                 if (record != null) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        runCatching { PendingRewardRepository.unclaim(player.uniqueId, record.id) }
-                        if (pending.containsKey(player.uniqueId)) runCatching { loadPending(player.uniqueId) }
+                    withContext(NonCancellable) {
+                        try { PendingRewardRepository.unclaim(player.uniqueId, record.id) } catch (_: Exception) {}
+                        if (pending.containsKey(player.uniqueId)) try { loadPending(player.uniqueId) } catch (_: Exception) {}
                     }
                 }
                 if (!lockReleased) {
                     releaseBusy(player.uniqueId, lock)
                     if (record == null) {
-                        runCatching {
+                        try {
                             player.scheduler.run(plugin, {
                                 player send msg.commands.unexpectedError
                                 after?.run()
                             }, null)
-                        }
+                        } catch (_: Exception) {}
                     }
                 }
                 future.complete(false)
@@ -379,7 +375,7 @@ class RedeemService(private val plugin: XaliRedeem) {
 
     private suspend fun deliverPending(player: Player, stored: StoredReward): DeliveryState {
         val needed = stored.reward.effectiveRequiredSlots()
-        val done = kotlinx.coroutines.CompletableDeferred<DeliveryState>()
+        val done = CompletableDeferred<DeliveryState>()
         val scheduled = runCatching {
             player.scheduler.run(plugin, {
                 var deliveryStarted = false
@@ -398,30 +394,23 @@ class RedeemService(private val plugin: XaliRedeem) {
                     }
                 } catch (e: Throwable) {
                     plugin.logger.fail("Failed to deliver pending reward #${stored.id} to ${player.name}", e)
-                    if (deliveryStarted) runCatching { player send msg.commands.unexpectedError }
+                    if (deliveryStarted) try { player send msg.commands.unexpectedError } catch (_: Exception) {}
                     done.complete(if (deliveryStarted) DeliveryState.DELIVERY_ERROR else DeliveryState.PRECHECK_FAILED)
                 }
             }, { done.complete(DeliveryState.PRECHECK_FAILED) })
         }.getOrNull()
-        if (scheduled == null) return DeliveryState.PRECHECK_FAILED
-        return done.await()
+        return if (scheduled == null) DeliveryState.PRECHECK_FAILED else done.await()
     }
 
     /** Claims as many ready pending rewards as fit in [player]'s inventory. */
     fun claimAllPending(player: Player, after: Runnable? = null) {
         if (!player.isOnline || !player.isConnected || player.isDead) return
-        val lock = acquireBusy(player.uniqueId)
-        if (lock == null) {
-            player send msg.redeem.busy
-            return
-        }
+        val lock = acquireBusy(player.uniqueId) ?: return player send msg.redeem.busy
         plugin.scope.launch {
             var claimedCount = 0
             try {
-                val records = PendingRewardRepository.listUnclaimed(player.uniqueId)
-                for (record in records) {
-                    val needed = record.effectiveRequiredSlots()
-                    val state = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                for (record in PendingRewardRepository.listUnclaimed(player.uniqueId)) {
+                    val state = withContext(NonCancellable) {
                         if (!PendingRewardRepository.claimId(player.uniqueId, record.id, System.currentTimeMillis())) return@withContext null
                         val stored = try {
                             record.toStoredReward()
@@ -430,7 +419,8 @@ class RedeemService(private val plugin: XaliRedeem) {
                             PendingRewardRepository.unclaim(player.uniqueId, record.id)
                             return@withContext DeliveryState.PRECHECK_FAILED
                         }
-                        val done = kotlinx.coroutines.CompletableDeferred<DeliveryState>()
+                        val needed = stored.reward.effectiveRequiredSlots()
+                        val done = CompletableDeferred<DeliveryState>()
                         val scheduled = runCatching {
                             player.scheduler.run(plugin, {
                                 var started = false
@@ -454,9 +444,7 @@ class RedeemService(private val plugin: XaliRedeem) {
                         }
                         val outcome = done.await()
                         // NEVER unclaim once delivery started, or partial items/commands would be duplicated on retry.
-                        if (outcome == DeliveryState.PRECHECK_FAILED) {
-                            PendingRewardRepository.unclaim(player.uniqueId, record.id)
-                        }
+                        if (outcome == DeliveryState.PRECHECK_FAILED) PendingRewardRepository.unclaim(player.uniqueId, record.id)
                         outcome
                     }
                     when (state) {
@@ -465,10 +453,9 @@ class RedeemService(private val plugin: XaliRedeem) {
                         DeliveryState.PRECHECK_FAILED, DeliveryState.DELIVERY_ERROR -> break
                     }
                 }
-                if (pending.containsKey(player.uniqueId)) runCatching { loadPending(player.uniqueId) }
-                val finalCount = claimedCount
+                if (pending.containsKey(player.uniqueId)) try { loadPending(player.uniqueId) } catch (_: Exception) {}
                 onPlayer(player, lock, after) {
-                    if (finalCount > 0) player send msg.redeem.pendingClaimedAll(plugin.filler, finalCount)
+                    if (claimedCount > 0) player send msg.redeem.pendingClaimedAll(plugin.filler, claimedCount)
                     else player send msg.redeem.pendingNoneReady
                 }
             } catch (e: Throwable) {
@@ -502,67 +489,56 @@ class RedeemService(private val plugin: XaliRedeem) {
             after?.run()
             return
         }
-        val refused = refusal(voucher, status(player, voucher))
+        val refused = when (val current = status(player, voucher)) {
+            Status.Ready -> null
+            Status.NotHeld -> msg.redeem.notHeld(plugin.filler, voucher.name)
+            Status.LimitReached -> msg.redeem.limitReached(plugin.filler, voucher.name)
+            is Status.Cooling -> msg.redeem.cooling(plugin.filler, voucher.name, (current.remainingMillis + 999) / 1000)
+            is Status.Blocked -> current.reason
+        }
         if (refused != null) {
             player send refused
             after?.run()
             return
         }
-        val lock = acquireBusy(player.uniqueId)
-        if (lock == null) {
-            player send msg.redeem.busy
-            return
-        }
+        val lock = acquireBusy(player.uniqueId) ?: return player send msg.redeem.busy
         val now = System.currentTimeMillis()
         plugin.scope.launch {
             var lockReleased = false
             try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                withContext(NonCancellable) {
                     val outcome = HoldingRepository.consume(
                         player.uniqueId, voucher.id, voucher.needsHeld,
                         voucher.cooldown.inWholeMilliseconds, voucher.config.maxRedemptions, now,
                     )
                     // Brought up to date whatever happened: the database may know better than the memory did.
-                    if (holdings.containsKey(player.uniqueId)) runCatching { loadHoldings(player.uniqueId) }
+                    if (holdings.containsKey(player.uniqueId)) try { loadHoldings(player.uniqueId) } catch (_: Exception) {}
                     if (outcome !is Consume.Done) {
                         lockReleased = true
-                        onPlayer(player, lock, after) { player send turnedAway(voucher, outcome) }
+                        onPlayer(player, lock, after) {
+                            player send when (outcome) {
+                                is Consume.Done, Consume.NoneHeld -> msg.redeem.notHeld(plugin.filler, voucher.name)
+                                Consume.LimitReached -> msg.redeem.limitReached(plugin.filler, voucher.name)
+                                is Consume.Cooling -> msg.redeem.cooling(plugin.filler, voucher.name, (outcome.remainingMillis + 999) / 1000)
+                            }
+                        }
                         return@withContext
                     }
                     val state = deliverVoucher(player, voucher)
                     if (state == DeliveryState.PRECHECK_FAILED) {
                         HoldingRepository.refund(player.uniqueId, voucher.id, voucher.needsHeld, outcome.previousLast, now)
-                        if (holdings.containsKey(player.uniqueId)) runCatching { loadHoldings(player.uniqueId) }
+                        if (holdings.containsKey(player.uniqueId)) try { loadHoldings(player.uniqueId) } catch (_: Exception) {}
                     }
                     releaseBusy(player.uniqueId, lock)
                     lockReleased = true
-                    if (after != null && player.isOnline && player.isConnected) {
-                        runCatching { player.scheduler.run(plugin, { after.run() }, null) }
-                    }
+                    if (after != null && player.isOnline && player.isConnected)
+                        try { player.scheduler.run(plugin, { after.run() }, null) } catch (_: Exception) {}
                 }
             } catch (e: Throwable) {
                 plugin.logger.fail("Failed to redeem ${voucher.id} for ${player.name}", e)
-                if (!lockReleased) {
-                    onPlayer(player, lock, after) { player send msg.commands.unexpectedError }
-                }
+                if (!lockReleased) onPlayer(player, lock, after) { player send msg.commands.unexpectedError }
             }
         }
-    }
-
-    /** What to tell a player whose redeem the database refused ([outcome] is not [Consume.Done]). */
-    private fun turnedAway(voucher: Voucher, outcome: Consume): String = when (outcome) {
-        is Consume.Done, Consume.NoneHeld -> msg.redeem.notHeld(plugin.filler, voucher.name)
-        Consume.LimitReached -> msg.redeem.limitReached(plugin.filler, voucher.name)
-        is Consume.Cooling -> msg.redeem.cooling(plugin.filler, voucher.name, (outcome.remainingMillis + 999) / 1000)
-    }
-
-    /** What to tell a player whose [status] does not allow redeeming [voucher]; null when it does. */
-    private fun refusal(voucher: Voucher, status: Status): String? = when (status) {
-        Status.Ready -> null
-        Status.NotHeld -> msg.redeem.notHeld(plugin.filler, voucher.name)
-        Status.LimitReached -> msg.redeem.limitReached(plugin.filler, voucher.name)
-        is Status.Cooling -> msg.redeem.cooling(plugin.filler, voucher.name, (status.remainingMillis + 999) / 1000)
-        is Status.Blocked -> status.reason
     }
 
     /**
@@ -570,12 +546,12 @@ class RedeemService(private val plugin: XaliRedeem) {
      * returns [DeliveryState.PRECHECK_FAILED] only when delivery never started so the caller can safely refund.
      */
     private suspend fun deliverVoucher(player: Player, voucher: Voucher): DeliveryState {
-        val done = kotlinx.coroutines.CompletableDeferred<DeliveryState>()
+        val done = CompletableDeferred<DeliveryState>()
         val scheduled = runCatching {
             player.scheduler.run(plugin, {
                 var deliveryStarted = false
                 try {
-                    if (!player.isOnline || !player.isConnected || player.isDead) {
+                    if (!player.isOnline || !player.isConnected || player.isDead || vouchers[voucher.id] !== voucher) {
                         done.complete(DeliveryState.PRECHECK_FAILED)
                         return@run
                     }
@@ -593,13 +569,12 @@ class RedeemService(private val plugin: XaliRedeem) {
                     }
                 } catch (e: Throwable) {
                     plugin.logger.fail("Failed to give the rewards of ${voucher.id} to ${player.name}", e)
-                    if (deliveryStarted) runCatching { player send msg.commands.unexpectedError }
+                    if (deliveryStarted) try { player send msg.commands.unexpectedError } catch (_: Exception) {}
                     done.complete(if (deliveryStarted) DeliveryState.DELIVERY_ERROR else DeliveryState.PRECHECK_FAILED)
                 }
             }, { done.complete(DeliveryState.PRECHECK_FAILED) })
         }.getOrNull()
-        if (scheduled == null) return DeliveryState.PRECHECK_FAILED
-        return done.await()
+        return if (scheduled == null) DeliveryState.PRECHECK_FAILED else done.await()
     }
 
     /** Runs [task] on the player's thread, then [after]; always releases [lock] and notifies [onRetired] if they have left. */

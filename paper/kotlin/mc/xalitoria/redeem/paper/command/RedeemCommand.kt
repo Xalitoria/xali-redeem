@@ -3,22 +3,24 @@ package mc.xalitoria.redeem.paper.command
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
-import com.xalitoria.util.bukkit.runOwned
-import com.xalitoria.util.bukkit.runTask
-import com.xalitoria.util.bukkit.suggestMatching
-import com.xalitoria.util.bukkit.visiblePlayerNames
-import com.xalitoria.util.message.PageMeta
+import com.xalitoria.util.paper.runOwned
+import com.xalitoria.util.paper.runTask
+import com.xalitoria.util.paper.suggestMatching
+import com.xalitoria.util.paper.visiblePlayerNames
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.info
 import com.xalitoria.util.message.pass
 import com.xalitoria.util.message.send
 import com.xalitoria.util.message.toComponent
+import com.xalitoria.util.strings.PageMeta
 import io.papermc.paper.command.brigadier.CommandSourceStack
-import io.papermc.paper.command.brigadier.Commands
-import java.util.UUID
+import io.papermc.paper.command.brigadier.Commands.argument
+import io.papermc.paper.command.brigadier.Commands.literal
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mc.xalitoria.redeem.paper.XaliRedeem
 import mc.xalitoria.redeem.paper.XaliRedeem.Companion.debug
@@ -31,6 +33,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import java.util.UUID
 
 /**
  * `/xaliredeem`, also `/redeem`: what a player does with their vouchers, and the admin commands. Everything that reads the
@@ -38,116 +41,170 @@ import org.bukkit.entity.Player
  */
 class RedeemCommand(private val plugin: XaliRedeem) {
     val label = LABEL
-    val aliases = listOf("redeem", "xredeem", "vouchers", "xvouchers", "voucher", "xvoucher")
+    val aliases = ["redeem", "xredeem", "vouchers", "xvouchers", "voucher", "xvoucher"]
     val description = "Redeem vouchers"
 
     private val msg get() = plugin.messageConfig.data
     private val service get() = plugin.service
 
-    fun builder(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal(label)
+    private fun <T : ArgumentBuilder<CommandSourceStack, T>> T.executor(block: CommandContext<CommandSourceStack>.(CommandSender) -> Unit): T =
+        executes { context ->
+            val sender = context.source.sender
+            try {
+                context.block(sender)
+            } catch (e: Exception) {
+                plugin.logger.fail("Failed to run a command of ${sender.name}", e)
+                sender fail msg.commands.unexpectedError
+            }
+            Command.SINGLE_SUCCESS
+        }
+
+    private fun <T : ArgumentBuilder<CommandSourceStack, T>> T.playerExecutor(block: CommandContext<CommandSourceStack>.(Player) -> Unit): T =
+        executor { if (it is Player) block(it) else it fail msg.commands.playerOnly }
+
+    fun builder(): LiteralArgumentBuilder<CommandSourceStack> = literal(label)
         .requires { it.sender.hasPermission(Permissions.USE) }
-        .executes { run(it) { sender -> home(sender) } }
-        .then(Commands.literal("help").executes { run(it) { sender -> sender send msg.commands.help(plugin.filler, label, sender.hasPermission(Permissions.ADMIN)) } })
-        .then(Commands.literal("list")
-            .executes { run(it) { sender -> withSelf(sender) { player -> list(player, 1) } } }
-            .then(page().executes { run(it) { sender -> withSelf(sender) { player -> list(player, it.getArgument("page", Int::class.java)) } } })
+        .playerExecutor { openMenu(it, listInstead = true) }
+        .then(literal("help").executor { it send msg.commands.help(plugin.filler, label, it.hasPermission(Permissions.ADMIN)) })
+        .then(literal("list")
+            .playerExecutor { list(it, 1) }
+            .then(argument("page", IntegerArgumentType.integer(1)).playerExecutor { list(it, getArgument("page", Int::class.java)) })
         )
-        .then(Commands.literal("menu").executes { run(it) { sender -> withSelf(sender) { player -> openMenu(player, listInstead = false) } } })
-        .then(Commands.literal("all").executes { run(it) { sender -> withSelf(sender) { player -> service.claimAllPending(player) } } })
+        .then(literal("menu").playerExecutor { openMenu(it, listInstead = false) })
+        .then(literal("all").playerExecutor { service.claimAllPending(it) })
         .then(admin())
         // Last, so that the words above are the commands and any other word is a voucher or pending:<id>.
-        .then(Commands.argument("voucher", StringArgumentType.word())
+        .then(argument("voucher", StringArgumentType.word())
             .suggests { context, builder ->
                 val player = context.source.sender as? Player
                 val names = if (player == null) service.vouchers.keys else {
                     service.entries(player).map { it.voucher.id } + service.pendingEntries(player).map { it.syntheticId }
                 }
-                names.filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
-                builder.buildFuture()
+                builder.suggestMatching(names)
             }
-            .executes { run(it) { sender -> withSelf(sender) { player -> service.redeem(player, it.getArgument("voucher", String::class.java)) } } }
+            .playerExecutor { service.redeem(it, getArgument("voucher", String::class.java)) }
         )
 
-    private fun admin(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("admin")
+    private fun admin(): LiteralArgumentBuilder<CommandSourceStack> = literal("admin")
         .requires { it.sender.hasPermission(Permissions.ADMIN) }
-        .executes { run(it) { sender -> sender send msg.commands.help(plugin.filler, label, true) } }
-        .then(Commands.literal("give")
-            .then(playerArgument().then(voucherArgument()
-                .executes { run(it) { sender -> give(sender, it.getArgument("player", String::class.java), it.getArgument("voucher", String::class.java), 1) } }
-                .then(amount().executes { run(it) { sender -> give(sender, it.getArgument("player", String::class.java), it.getArgument("voucher", String::class.java), it.getArgument("amount", Int::class.java)) } })
-            ))
-        )
-        .then(Commands.literal("take")
-            .then(playerArgument().then(voucherArgument()
-                .executes { run(it) { sender -> take(sender, it.getArgument("player", String::class.java), it.getArgument("voucher", String::class.java), 1) } }
-                .then(amount().executes { run(it) { sender -> take(sender, it.getArgument("player", String::class.java), it.getArgument("voucher", String::class.java), it.getArgument("amount", Int::class.java)) } })
-            ))
-        )
-        .then(Commands.literal("balance")
-            .then(playerArgument().executes { run(it) { sender -> balance(sender, it.getArgument("player", String::class.java)) } })
-        )
-        .then(Commands.literal("pending")
-            .then(playerArgument().executes { run(it) { sender -> pending(sender, it.getArgument("player", String::class.java)) } })
-        )
-        .then(Commands.literal("reset")
-            .then(playerArgument().then(voucherArgument().executes { run(it) { sender -> reset(sender, it.getArgument("player", String::class.java), it.getArgument("voucher", String::class.java)) } }))
-        )
-        .then(Commands.literal("open")
-            .then(playerArgument().executes { run(it) { sender -> openFor(sender, it.getArgument("player", String::class.java)) } })
-        )
-        .then(Commands.literal("menus").then(Commands.literal("reset")
-            .executes { run(it) { sender -> resetMenus(sender, null) } }
-            .then(Commands.argument("menu", StringArgumentType.word())
-                .suggests { _, builder -> builder.suggestMatching(ShippedMenus.NAMES) }
-                .executes { run(it) { sender -> resetMenus(sender, it.getArgument("menu", String::class.java)) } }
+        .executor { it send msg.commands.help(plugin.filler, label, true) }
+        .then(literal("give")
+            .then(playerArgument()
+                .then(voucherArgument()
+                    .executor { give(it, getArgument("player", String::class.java), getArgument("voucher", String::class.java), 1) }
+                    .then(amount().executor { give(it, getArgument("player", String::class.java), getArgument("voucher", String::class.java), getArgument("amount", Int::class.java)) })
+                )
             )
-        ))
-        .then(Commands.literal("reload").executes { run(it) { sender -> reload(sender) } })
-        .then(Commands.literal("debug").executes {
-            run(it) { sender -> sender send msg.commands.debug.get(plugin.toggleDebug()) }
+        )
+        .then(literal("take")
+            .then(playerArgument()
+                .then(voucherArgument()
+                    .executor { take(it, getArgument("player", String::class.java), getArgument("voucher", String::class.java), 1) }
+                    .then(amount().executor { take(it, getArgument("player", String::class.java), getArgument("voucher", String::class.java), getArgument("amount", Int::class.java)) })
+                )
+            )
+        )
+        .then(literal("balance")
+            .then(playerArgument()
+                .executor { sender ->
+                    val name = getArgument("player", String::class.java)
+                    async(sender) {
+                        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
+                        val now = System.currentTimeMillis()
+                        val rows = HoldingRepository.of(target.uuid).filterValues { it.amount > 0 || it.redeemed > 0 }.toSortedMap()
+                        sender send msg.admin.balanceHeader(plugin.filler, target.name)
+                        if (rows.isEmpty()) sender send msg.admin.balanceEmpty
+                        for ([id, held] in rows) {
+                            val last = if (held.last > 0) msg.admin.ago(plugin.filler, (now - held.last) / 1000) else msg.admin.never
+                            sender send msg.admin.balanceEntry(plugin.filler, service.vouchers[id]?.name ?: id, held.amount, held.redeemed, last)
+                        }
+                    }
+                }
+            )
+        )
+        .then(literal("pending")
+            .then(playerArgument()
+                .executor { sender ->
+                    val name = getArgument("player", String::class.java)
+                    async(sender) {
+                        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
+                        val records = PendingRewardRepository.listUnclaimed(target.uuid)
+                        sender send msg.admin.pendingHeader(plugin.filler, target.name)
+                        if (records.isEmpty()) sender send msg.admin.pendingEmpty
+                        for (record in records) sender send msg.admin.pendingEntry(plugin.filler, record.id, record.title, record.itemBytes.size, record.source ?: "api")
+                    }
+                }
+            )
+        )
+        .then(literal("reset")
+            .then(playerArgument()
+                .then(voucherArgument()
+                    .executor { sender ->
+                        val name = getArgument("player", String::class.java)
+                        val id = getArgument("voucher", String::class.java)
+                        async(sender) {
+                            val voucher = voucher(sender, id) ?: return@async
+                            val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
+                            if (!HoldingRepository.resetUsage(target.uuid, voucher.id)) return@async sender send msg.admin.nothingToReset(plugin.filler, target.name, voucher.name)
+                            sender send msg.admin.reset(plugin.filler, target.name, voucher.name)
+                            service.refresh(target.uuid)
+                        }
+                    }
+                )
+            )
+        )
+        .then(literal("open")
+            .then(playerArgument()
+                .executor { sender ->
+                    val name = getArgument("player", String::class.java)
+                    val player = plugin.server.getPlayerExact(name)
+                        ?: return@executor sender fail msg.admin.notOnline(plugin.filler, name)
+                    if (plugin.menu == null || !plugin.config.data.menu.enabled) return@executor sender fail msg.commands.menuOff
+                    openMenu(player, listInstead = true)
+                    sender send msg.admin.opened(plugin.filler, player.name)
+                }
+            )
+        )
+        .then(literal("menus")
+            .then(literal("reset")
+                .executor { resetMenus(it, null) }
+                .then(argument("menu", StringArgumentType.word())
+                    .suggests { _, builder -> builder.suggestMatching(ShippedMenus.NAMES) }
+                    .executor { resetMenus(it, getArgument("menu", String::class.java)) }
+                )
+            )
+        )
+        .then(literal("reload").executor { sender ->
+            try {
+                sender send msg.commands.reload(plugin.filler, plugin.reload())
+            } catch (e: Exception) {
+                plugin.logger.fail("Failed to reload", e)
+                sender fail msg.commands.reloadFailed(plugin.filler, e.message ?: e.javaClass.simpleName)
+            }
         })
+        .then(literal("debug").executor { it send msg.commands.debug.get(plugin.toggleDebug()) })
 
     // --- Arguments ------------------------------------------------------------------------------------------
 
     private fun playerArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
-        Commands.argument("player", StringArgumentType.word()).suggests { ctx, builder ->
-            plugin.server.visiblePlayerNames(ctx.source.sender)
-                .filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
-            builder.buildFuture()
+        argument("player", StringArgumentType.word()).suggests { ctx, builder ->
+            builder.suggestMatching(plugin.server.visiblePlayerNames(ctx.source.sender).toList())
         }
 
     private fun voucherArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
-        Commands.argument("voucher", StringArgumentType.word()).suggests { _, builder ->
-            service.vouchers.keys.filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
-            builder.buildFuture()
+        argument("voucher", StringArgumentType.word()).suggests { _, builder ->
+            builder.suggestMatching(service.vouchers.keys)
         }
 
-    private fun amount(): RequiredArgumentBuilder<CommandSourceStack, Int> = Commands.argument("amount", IntegerArgumentType.integer(1, MAX_AMOUNT))
-
-    private fun page(): RequiredArgumentBuilder<CommandSourceStack, Int> = Commands.argument("page", IntegerArgumentType.integer(1))
-
-    /** Runs [block] for the sender of [context], and tells them if it goes wrong; Brigadier is told it went well either way. */
-    private fun run(context: CommandContext<CommandSourceStack>, block: (CommandSender) -> Unit): Int {
-        val sender = context.source.sender
-        try {
-            block(sender)
-        } catch (e: Exception) {
-            plugin.logger.fail("Failed to run a command of ${sender.name}", e)
-            sender fail msg.commands.unexpectedError
-        }
-        return Command.SINGLE_SUCCESS
-    }
-
-    /** Runs [block] with the sender as a player, or tells a console that it has to be one. */
-    private fun withSelf(sender: CommandSender, block: (Player) -> Unit) {
-        if (sender is Player) block(sender) else sender fail msg.commands.playerOnly
-    }
+    private fun amount(): RequiredArgumentBuilder<CommandSourceStack, Int> = argument("amount", IntegerArgumentType.integer(1, MAX_AMOUNT))
 
     /** Runs [block] off the region thread, and reports what goes wrong to [sender]. */
     private fun async(sender: CommandSender, block: suspend () -> Unit) {
         plugin.scope.launch {
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 plugin.logger.fail("Failed to run a command of ${sender.name}", e)
                 sender fail msg.commands.unexpectedError
@@ -171,9 +228,6 @@ class RedeemCommand(private val plugin: XaliRedeem) {
 
     // --- What a player does ---------------------------------------------------------------------------------
 
-    /** `/redeem`: the menu where there is one, the list where there is not. */
-    private fun home(sender: CommandSender) = withSelf(sender) { player -> openMenu(player, listInstead = true) }
-
     /**
      * Opens the voucher menu for [player] once what they hold has been read. With no menu (the option is off, XaliMenu is not
      * installed or has not read the file) [listInstead] decides between listing in chat and saying so.
@@ -187,6 +241,8 @@ class RedeemCommand(private val plugin: XaliRedeem) {
         plugin.scope.launch {
             try {
                 service.load(player.uniqueId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 plugin.logger.fail("Failed to read the vouchers of ${player.name}", e)
             }
@@ -208,20 +264,17 @@ class RedeemCommand(private val plugin: XaliRedeem) {
                 val count = p.stored.reward.items.sumOf { it.amount }.coerceAtLeast(1)
                 add(Row(p.syntheticId, p.stored.reward.title, count, service.describe(p.status)))
             }
-            for (entry in service.entries(player).sortedBy { it.voucher.id }) {
+            for (entry in service.entries(player).sortedBy { it.voucher.id })
                 add(Row(entry.voucher.id, entry.voucher.name, entry.holding.amount, service.describe(entry.status)))
-            }
         }
         val meta = PageMeta.of(rows.size.toLong(), page, perPage)
         player send msg.list.header(plugin.filler, meta, "$label list")
         if (rows.isEmpty()) player send msg.list.empty
-        for (row in rows.drop(meta.offset.toInt()).take(perPage)) {
-            player.sendMessage(
-                msg.list.entry(plugin.filler, row.name, row.amount, row.status).toComponent()
-                    .clickEvent(ClickEvent.runCommand("/$label ${row.id}"))
-                    .hoverEvent(HoverEvent.showText(msg.list.clickToRedeem.toComponent()))
-            )
-        }
+        for (row in rows.drop(meta.offset.toInt()).take(perPage)) player.sendMessage(
+            msg.list.entry(plugin.filler, row.name, row.amount, row.status).toComponent()
+                .clickEvent(ClickEvent.runCommand("/$label ${row.id}"))
+                .hoverEvent(HoverEvent.showText(msg.list.clickToRedeem.toComponent()))
+        )
     }
 
     // --- Admin ----------------------------------------------------------------------------------------------
@@ -248,51 +301,12 @@ class RedeemCommand(private val plugin: XaliRedeem) {
         service.refresh(target.uuid)
     }
 
-    private fun balance(sender: CommandSender, name: String) = async(sender) {
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
-        val now = System.currentTimeMillis()
-        val rows = HoldingRepository.of(target.uuid).filterValues { it.amount > 0 || it.redeemed > 0 }.toSortedMap()
-        sender send msg.admin.balanceHeader(plugin.filler, target.name)
-        if (rows.isEmpty()) sender send msg.admin.balanceEmpty
-        for ([id, held] in rows) {
-            val last = if (held.last > 0) msg.admin.ago(plugin.filler, (now - held.last) / 1000) else msg.admin.never
-            sender send msg.admin.balanceEntry(plugin.filler, service.vouchers[id]?.name ?: id, held.amount, held.redeemed, last)
-        }
-    }
-
-    private fun pending(sender: CommandSender, name: String) = async(sender) {
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
-        val records = PendingRewardRepository.listUnclaimed(target.uuid)
-        sender send msg.admin.pendingHeader(plugin.filler, target.name)
-        if (records.isEmpty()) sender send msg.admin.pendingEmpty
-        for (record in records) {
-            sender send msg.admin.pendingEntry(plugin.filler, record.id, record.title, record.itemBytes.size, record.source ?: "api")
-        }
-    }
-
-    private fun reset(sender: CommandSender, name: String, id: String) = async(sender) {
-        val voucher = voucher(sender, id) ?: return@async
-        val target = resolve(name) ?: return@async sender fail msg.commands.playerNotFound(plugin.filler, name)
-        if (!HoldingRepository.resetUsage(target.uuid, voucher.id)) return@async sender send msg.admin.nothingToReset(plugin.filler, target.name, voucher.name)
-        sender send msg.admin.reset(plugin.filler, target.name, voucher.name)
-        service.refresh(target.uuid)
-    }
-
-    private fun openFor(sender: CommandSender, name: String) {
-        val player = plugin.server.getPlayerExact(name) ?: return run { sender fail msg.admin.notOnline(plugin.filler, name) }
-        if (plugin.menu == null || !plugin.config.data.menu.enabled) return run { sender fail msg.commands.menuOff }
-        openMenu(player, listInstead = true)
-        sender send msg.admin.opened(plugin.filler, player.name)
-    }
-
     /** Puts the shipped menu [name], or every one, back over what is in the plugin's folder, and has XaliMenu read the menus again. */
     private fun resetMenus(sender: CommandSender, name: String?) {
-        val hook = plugin.menu ?: return run { sender fail msg.commands.menuOff }
+        val hook = plugin.menu ?: return sender fail msg.commands.menuOff
         val menu = name?.let { ShippedMenus.current(it.lowercase()) }
-        if (menu != null && menu !in ShippedMenus.NAMES) {
-            sender fail msg.admin.menusUnknown(plugin.filler, name, ShippedMenus.NAMES.joinToString())
-            return
-        }
+        if (menu != null && menu !in ShippedMenus.NAMES)
+            return sender fail msg.admin.menusUnknown(plugin.filler, name, ShippedMenus.NAMES.joinToString())
         val written = hook.resetMenus(menu)
         // Registering the folder again is what has XaliMenu read it, which it does on the global thread. With nothing written
         // too: what XaliMenu has loaded may be older than the files.
@@ -302,15 +316,6 @@ class RedeemCommand(private val plugin: XaliRedeem) {
                 if (written.isEmpty()) sender info msg.admin.menusCurrent
                 else sender pass msg.admin.menusReset(plugin.filler, written.joinToString())
             }
-        }
-    }
-
-    private fun reload(sender: CommandSender) {
-        try {
-            sender send msg.commands.reload(plugin.filler, plugin.reload())
-        } catch (e: Exception) {
-            plugin.logger.fail("Failed to reload", e)
-            sender fail msg.commands.reloadFailed(plugin.filler, e.message ?: e.javaClass.simpleName)
         }
     }
 

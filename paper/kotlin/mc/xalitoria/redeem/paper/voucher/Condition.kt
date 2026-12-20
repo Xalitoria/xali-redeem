@@ -104,8 +104,8 @@ sealed interface Condition {
         /** [min] in seconds, for the message. */
         val seconds: Long get() = millis / 1000
 
-        private companion object {
-            const val TICK_MILLIS = 50L
+        companion object {
+            private const val TICK_MILLIS = 50L
         }
     }
 

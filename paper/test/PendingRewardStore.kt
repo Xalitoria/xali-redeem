@@ -45,7 +45,7 @@ class PendingRewardStore {
         title = title,
         description = ["&7Won from Master Crate"],
         iconBytes = byteArrayOf(1, 2, 3),
-        itemBytes = listOf(byteArrayOf(10, 20), byteArrayOf(30, 40, 50)),
+        itemBytes = [byteArrayOf(10, 20), byteArrayOf(30, 40, 50)],
         commands = ["say hi {player}"],
         playerCommands = [],
         messages = ["&aEnjoy!"],
