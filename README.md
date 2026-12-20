@@ -1,31 +1,35 @@
 # XaliRedeem
 
-**XaliRedeem** is a voucher plugin for Paper and Folia, without the voucher items. A player holds vouchers in the database
-(a shop, a vote reward or an event hands them out with a command) and redeems them from a menu or with a command. A voucher
-has **conditions**, such as free inventory space or a permission, and redeeming it runs commands, gives items and tells
-the player. A voucher can also be free to anyone who passes its conditions, with a cooldown and a limit, which makes a daily
-reward or a one-time gift.
+**XaliRedeem** is a voucher plugin for Paper and Folia where vouchers are saved in the database instead of as physical items. A shop, vote reward, or event gives vouchers through a command or API, and players claim them from a menu or with `/redeem`. Each voucher can require **conditions** (like free inventory space or a permission) before running commands, giving items, and messaging the player. You can also make free vouchers with cooldowns and limits for daily rewards or one-time gifts.
 
-The menu is [XaliMenu](../menu/README.md)'s, and optional: with `menu.enabled: false`, or without XaliMenu, `/redeem` lists
-the vouchers in chat, each one a click away from being redeemed, and everything else works the same.
+The [XaliMenu](../menu/README.md) GUI is optional: if `menu.enabled` is `false` or XaliMenu is not installed, `/redeem` lists clickable vouchers right in chat and everything else works the same.
+
+**AI assistance:** We use AI to help write code, tests, and docs. A human carefully reviews and tests everything before release.
+
+> [!WARNING]
+> **0.x.x versions can break things:** This project is still on a `0.x.x` version and in active development. Configs, commands, APIs, and saved data can change or break between updates, so always back up your server and check the release notes or recent commits before updating.
 
 ## Contents
 
 - [Installation](#installation): [Requirements](#requirements), [Modules](#modules),
   [Building and installing](#building-and-installing), [Removal](#removal)
 - [How it works](#how-it-works)
-- [Configuration](#configuration): [Files](#files), [config.yml](#configyml), [Vouchers](#vouchers), [The menu](#the-menu)
+- [Configuration](#configuration): [Files](#files), [Messages](#messages), [config.yml](#configyml),
+  [Vouchers](#vouchers), [The menu](#the-menu)
 - [Usage](#usage): [Commands](#commands), [Placeholders](#placeholders),
   [Handing out vouchers from other plugins](#handing-out-vouchers-from-other-plugins)
 - [Development](#development)
 - [See also](#see-also)
+- [External resources](#external-resources)
+- [License](#license)
 
 ## Installation
 
 ### Requirements
 
-| Plugin | Needed | Purpose |
+| Software | Needed | Purpose |
 |---|---|---|
+| Paper or Folia 26.2+ | Yes | The Minecraft server (requires Java 25). |
 | XaliMenu | No | The voucher menu, turned on with `menu.enabled` (on by default). It needs PlaceholderAPI too, which it requires itself. |
 | PlaceholderAPI | No | The `%xredeem_...%` placeholders, which the menu reads the vouchers' text from; `placeholder` conditions; placeholders in rewards. |
 
@@ -33,7 +37,7 @@ the vouchers in chat, each one a click away from being redeemed, and everything 
 
 | Module | Description |
 |---|---|
-| `redeem/api` | `net.xalitoria.redeem`: what other plugins compile against (`XaliRedeemApi`, `PendingReward`, `StoredReward`). Shaded into the plugin jar. |
+| `redeem/api` | `net.xalitoria.redeem`: public Java/Bukkit API (`XaliRedeemApi`, `PendingReward`, `StoredReward`). Shaded into the plugin jar; licensed under `MPL-2.0` ([`api/LICENSE`](api/LICENSE)). |
 | `redeem/paper` | `mc.xalitoria.redeem.paper`: the plugin, `xali-redeem-<version>-paper.jar`. |
 
 ### Building and installing
@@ -49,8 +53,7 @@ is on, and nothing of it is loaded otherwise.
 
 ### Removal
 
-Delete the jar. `plugins/XaliRedeem/` (with its `menus/` folder), the table `<prefix>holding` and any menu of your own in `plugins/XaliMenu/menus`
-stay. Delete a menu of your own that names an action of XaliRedeem too, or XaliMenu reports a menu that names an action that is gone.
+Delete the jar. `plugins/XaliRedeem/` (with its `menus/` folder), the tables `<prefix>holding` and `<prefix>pending`, and any custom menu in `plugins/XaliMenu/menus` stay. Delete any custom menu that uses a XaliRedeem action or catalog so XaliMenu does not report it as broken.
 
 ## How it works
 
@@ -62,8 +65,7 @@ stay. Delete a menu of your own that names an action of XaliRedeem too, or XaliM
    uses the voucher up, checks the conditions once more (so a second redeem started at the same moment cannot use the same
    free slots twice) and runs the rewards. If a condition fails the second time, or the player left meanwhile, the voucher is
    put back.
-4. The count, the number of redeems and the time of the last one are kept in the database. Servers that share one database share
-   the vouchers, and the last voucher goes to one of two servers that redeem at once.
+4. Counts, redemption totals, and last-redeem timestamps are stored in the database. Servers sharing one database share vouchers safely: if two servers try to redeem a player's last voucher at the exact same moment, only one succeeds.
 
 ## Configuration
 
@@ -160,17 +162,23 @@ PlaceholderAPI's placeholders if it is installed.
 |---|---|
 | `commands` | Console commands, without the slash. |
 | `player-commands` | Commands the player runs as themselves. |
-| `items` | `material`, `amount`, `name`, `lore`. Put into the inventory; what does not fit is dropped at the player's feet, so give a voucher an `inventory-space` condition too. |
+| `items` | Vanilla Bukkit `material` name, `amount`, `name`, and `lore`. Put into the player's inventory; extras drop at their feet, so pair with an `inventory-space` condition. |
 | `message` | Lines told to the player. Colors, hex, CMI gradients and MiniMessage work. |
 | `broadcast` | Lines told to everyone. |
 
-A voucher's file name is its name: lower case letters, digits, `_` and `-`. `list`, `menu`, `help`, `admin`, `give`, `take` and
-`reload` are taken by the commands.
+A voucher's file name is its ID: lowercase letters, digits, `_`, and `-`. The names `list`, `menu`, `help`, `admin`, `give`, `take`, `reload`, and `all` are reserved by commands.
 
 ### The menu
 
-XaliRedeem keeps its menu in its own folder, `plugins/XaliRedeem/menus/vouchers.conf`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xaliredeem`, so it is the menu `xaliredeem:vouchers`. It is written only when the file is missing (`menu.write-menu`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/redeem admin menus reset` puts the shipped version back, keeping your file beside it as `<name>.conf.bak` (one backup per menu, replaced by the next reset or by a save in the web editor), and has XaliMenu read it. XaliMenu's web editor (0.10.0 or newer) edits and saves it too, keeping the comment at the head of the file. This needs XaliMenu 0.8.0 or newer. An earlier XaliRedeem wrote `redeem.conf` into XaliMenu's folder: it is no longer used, the log says so at the start, and `menu.name: redeem` in an old config still opens it until you set `xaliredeem:vouchers` and delete it. The menu is a plain XaliMenu menu with a paged layout. XaliRedeem adds two things to XaliMenu, so any menu
-can use them:
+With XaliMenu (0.8.0 or newer), XaliRedeem ships a ready-to-use paged voucher menu:
+
+- **Where files live:** `plugins/XaliRedeem/menus/vouchers.conf`, read by XaliMenu under the `xaliredeem` [namespace](../menu/README.md#namespaces) as `xaliredeem:vouchers`.
+- **Never overwritten:** Written only when missing (`menu.write-menu`). Once the file exists, it is yours and updates never touch it — edit freely and run `/xmenu reload`.
+- **Reset command:** Run `/redeem admin menus reset` to restore the shipped menu. Your previous copy is saved beside it as `vouchers.conf.bak` (one backup per menu, replaced by the next reset or web editor save), and XaliMenu reloads it.
+- **Web editor:** XaliMenu's web editor (0.10.0+) edits and saves it while keeping its header comment.
+- **Old files:** Earlier XaliRedeem versions wrote `redeem.conf` into XaliMenu's folder. It is no longer used (logged on startup); update old configs with `menu.name: redeem` to `xaliredeem:vouchers` and delete the old file.
+
+XaliRedeem registers three extensions in XaliMenu so any menu can use them:
 
 | What | Name | Does |
 |---|---|---|
@@ -178,9 +186,20 @@ can use them:
 | Action | `xaliredeem:redeem`, `voucher = "{id}"` | Redeems that voucher or claims that pending reward and draws the menu again. |
 | Item source | `xaliredeem:pending/<id>` | Resolves to the exact icon or first item of a stored dynamic pending reward. |
 
-XaliMenu shows an element's values as plain text, **without colors**, so the item template reads the vouchers' formatted text from
-placeholders instead: `%xredeem_name_{id}%`, `%xredeem_description_{id}_1%` and `%xredeem_status_{id}%`. The menu does
-not need `commands` (`register = false`): `/redeem` opens it.
+XaliMenu shows an element's values as plain text, **without colors**, so the item template reads the vouchers' formatted text from placeholders instead: `%xredeem_name_{id}%`, `%xredeem_description_{id}_1%`, and `%xredeem_status_{id}%`. The menu does not need `commands` (`register = false`): `/redeem` opens it.
+
+```hocon
+pages {
+  catalog { type = "xaliredeem:vouchers" }
+  slots = [10, 11, 12, 13, 14, 15, 16]
+  item {
+    material = "{material}"
+    name = "%xredeem_name_{id}%"
+    lore = ["%xredeem_description_{id}_1%", "%xredeem_status_{id}%"]
+    click.any.actions = [{ type = "xaliredeem:redeem", voucher = "{id}" }]
+  }
+}
+```
 
 ## Usage
 
@@ -191,7 +210,8 @@ not need `commands` (`register = false`): `/redeem` opens it.
 | Command | Permission | Does |
 |---|---|---|
 | `/redeem` | `xaliredeem.use` | Opens the menu, or lists the vouchers when there is no menu. |
-| `/redeem <voucher>` | `xaliredeem.use` | Redeems a voucher. |
+| `/redeem help` | `xaliredeem.use` | Shows the command help list. |
+| `/redeem <voucher\|pending:<id>>` | `xaliredeem.use` | Redeems a voucher or claims one dynamic pending reward (`pending:<id>`). |
 | `/redeem list [page]` | `xaliredeem.use` | The player's vouchers and pending rewards in chat; click one to redeem it. |
 | `/redeem all` | `xaliredeem.use` | Claims all ready dynamic pending rewards that fit in the player's inventory. |
 | `/redeem menu` | `xaliredeem.use` | Opens the menu; says so when it is not on. |
@@ -211,11 +231,9 @@ particular voucher is up to its conditions.
 
 PlaceholderAPI answers from memory (what is known of players who are online), never from the database.
 
-They also work for a player who is not online. The first request for such a player reads what they hold in the background and
-answers with nothing until it is there; after that the answer comes from memory, is read again when it is 30 seconds old while it
-keeps being asked for, and is dropped when nobody has asked for ten minutes. A voucher's conditions test a player who is online
-(a permission, a world, another placeholder), so for one who is not they are left out: `count`, `ready`, `status` and `cooldown`
-say what holding it, `max-redemptions` and `cooldown` allow.
+Offline players work too: the first lookup loads their balances from the database in the background (returning empty until ready), then serves them from memory (refreshed after 30 seconds while actively queried and evicted after 10 minutes idle). Because voucher conditions (like permissions, worlds, or live placeholders) need an online player, offline checks skip conditions and evaluate only held counts, `max-redemptions`, and `cooldown`.
+
+For all per-voucher placeholders below, `<id>` can be either a static voucher ID or `pending:<id>` for a dynamic pending reward:
 
 | Placeholder | Is |
 |---|---|
@@ -235,53 +253,58 @@ Other plugins can either compile against `redeem/api` (`libs.xali.redeem.api`, `
 Through `XaliRedeemApi`, a plugin can:
 
 - Give or take static vouchers (`giveVoucher`, `takeVoucher`, `getVoucherAmount`).
-- Store ad-hoc dynamic rewards that are **not** defined in `vouchers/*.yml` (`giveReward`, `giveItem`, `giveItems`) — for example, full-inventory overflow items or custom rewards from [XaliCrates](../crates/README.md). Stored items, icons, commands and messages persist in `<prefix>pending`, appear alongside vouchers in `/redeem` and the XaliMenu menu, and claim atomically when the player has free inventory space.
-For example, in XaliVote's `rewards.yml`:
+- Store ad-hoc dynamic rewards that are **not** defined in `vouchers/*.yml` (`giveReward`, `giveItem`, `giveItems`) — for example, full-inventory overflow items or custom rewards from [XaliCrates](../crates/README.md). Stored items, icons, commands, and messages persist in `<prefix>pending`, appear alongside vouchers in `/redeem` and the XaliMenu menu, and claim atomically when the player has free inventory space.
+
+**Example (XaliVote):** XaliVote has built-in support for giving vouchers with `vouchers:` (see [XaliVote's XaliRedeem section](../vote/README.md#xaliredeem)), so you do not need to write a raw command:
 
 **File** `plugins/XaliVote/rewards.yml`
 
 ```yaml
 basic-vote:
-  commands:
-    - "xaliredeem admin give {player} vote-crate 1"
+  vouchers:
+    vote-crate: 1
 ```
+
+Any other plugin without direct integration can hand out a voucher by running `xaliredeem admin give {player} vote-crate 1` as the console.
 
 ## Development
 
 ### Source layout
 
-Everything is in `redeem/paper` (`mc.xalitoria.redeem.paper`), so there is no `common` or `velocity`:
+XaliRedeem has two modules — `redeem/api` (`net.xalitoria.redeem`) and `redeem/paper` (`mc.xalitoria.redeem.paper`) — with no `common` or `velocity` module:
 
-| Package | Holds |
+| Where | Holds |
 |---|---|
-| `XaliRedeem.kt` | The composition root: wires everything in `onEnable`. |
-| `voucher` | `Voucher` (the file's model), `Vouchers` (reading the folder), `Condition` (a sealed interface, read with kaml's `PolymorphismStyle.Property` and the key `type`) and `Status` (why a voucher cannot be redeemed). |
-| `service` | `RedeemService` (check, use up, check again, run, give back) and `RewardRunner` (commands, items, messages). |
-| `data/db` | `HoldingTable` (player, voucher, amount, redeemed, last) and `HoldingRepository`. Redeeming is one transaction, so two servers cannot spend the last voucher twice. |
-| `data/config`, `data/model` | `MainConfig`, `MessageConfig` and the model classes. |
-| `command`, `listener` | `RedeemCommand` (Brigadier) and `PlayerListener`. |
-| `external` | `MenuHook` (the only class that touches XaliMenu's API), `RedeemExpansion` and `Placeholders` (PlaceholderAPI). |
-| `resources` | `vouchers/example.yml`, written on the first start, and `menu/vouchers.conf`, the menu written when it is missing. |
+| `redeem/api` (`net.xalitoria.redeem`) | `XaliRedeemApi`, `PendingReward`, and `StoredReward` (Java/Bukkit types only, no Kotlin types in signatures). |
+| `redeem/paper` `XaliRedeem.kt` | The composition root: wires everything in `onEnable`. |
+| `voucher` | `Voucher` (the file model), `Vouchers` (reading the folder), `Condition` (sealed interface decoded via kaml `type`), and `Status` (why a voucher cannot be redeemed). |
+| `service` | `RedeemService` (check, consume, check again, run, return on failure) and `RewardRunner` (commands, items, messages). |
+| `data/db` | `HoldingTable` / `HoldingRepository` (vouchers) and `PendingRewardTable` / `PendingRewardRepository` (dynamic pending rewards). Claims run in a single transaction so two servers cannot spend the last voucher or claim a pending reward twice. |
+| `data/config`, `data/model` | `MainConfig`, `MessageConfig`, and the model classes. |
+| `command`, `listener` | `RedeemCommand` (Brigadier, Minecraft's command system) and `PlayerListener`. |
+| `external` | `MenuHook` (the only class that touches XaliMenu's API), `ShippedMenus`, `RedeemExpansion`, and `Placeholders` (PlaceholderAPI). |
+| `resources` | `vouchers/example.yml`, written on first start, and `menu/vouchers.conf`, written when missing. |
 
 ### Testing
 
 Run Gradle from the workspace root:
 
 ```console
-user $ ./gradlew :redeem:paper:test
+user $ ./gradlew :redeem:api:test :redeem:paper:test
 ```
 
-The tests read the voucher files (including the example), the conditions' comparisons, the messages and the database rules against
-a real SQLite file: holding, giving, taking, cooldowns, limits, giving back, and several redeems racing for the last voucher.
-What they cannot show (the plugin on a Folia server with XaliMenu, a player clicking the menu) is checked with the live harness of
-`menu/live`: set it up with `menu/live/setup.sh`, copy the jar of this plugin into `$XM_DIR/server/plugins` and join with a bot.
+The tests read voucher files (including the bundled example), check condition comparisons and messages, and test the database rules against real SQLite files: holding, giving, taking, cooldowns, limits, returning on failure, dynamic pending rewards, and concurrent claims racing for the last voucher.
+What unit tests cannot cover (Folia + XaliMenu clicks) is tested live using `menu/live`: run `menu/live/setup.sh`, copy the plugin jar into `$XM_DIR/server/plugins`, and join with a bot.
 
 | Test | Covers |
 |---|---|
-| `VoucherFiles` | Reading voucher files, the bundled example and misspelled keys. |
-| `HoldingStore` | The database rules: holding, giving, taking, cooldowns, limits, giving back, and redeems racing for the last voucher. |
-| `ConfigFile` | The defaults and wrong values of `config.yml`. |
-| `Messages` | The language file: values filled by name, durations in words, player text made harmless. |
+| `AddonSurface` (`redeem/api`) | Verifies `redeem/api` exposes only JDK, Bukkit, and `net.xalitoria.redeem` types with no Kotlin runtime leakage. |
+| `VoucherFiles` (`redeem/paper`) | Reading voucher files, the bundled example, reserved names, and misspelled keys. |
+| `HoldingStore` (`redeem/paper`) | Voucher database rules: holding, giving, taking, cooldowns, limits, giving back, and concurrent redeems racing for the last voucher. |
+| `PendingRewardStore` (`redeem/paper`) | Dynamic pending rewards in SQLite: storing, listing, expiring, claiming, unclaiming, and concurrent claim races. |
+| `ShippedMenusTest` (`redeem/paper`) | Writing missing menus without touching admin edits, `.conf.bak` backups on reset, and detecting legacy files in XaliMenu's folder. |
+| `ConfigFile` (`redeem/paper`) | Defaults and invalid values in `config.yml`. |
+| `Messages` (`redeem/paper`) | Named placeholders, durations in words, and escaping untrusted player text. |
 
 **Adding a condition**
 
@@ -313,4 +336,4 @@ What they cannot show (the plugin on a Folia server with XaliMenu, a player clic
 
 ## License
 
-Copyright (C) 2026 Xalitoria. Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`), see [`LICENSE`](LICENSE). The `api` module is licensed under the **GNU Lesser General Public License v3.0 or later** (`LGPL-3.0-or-later`), see [`api/LICENSE`](api/LICENSE).
+Copyright (C) 2026 Xalitoria. Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`), see [`LICENSE`](LICENSE). The `api` module is licensed under the **Mozilla Public License Version 2.0** (`MPL-2.0`), see [`api/LICENSE`](api/LICENSE).
