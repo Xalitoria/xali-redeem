@@ -76,7 +76,7 @@ Use MariaDB or MySQL when multiple servers share vouchers or pending rewards.
      # Always use "mariadb" for MariaDB (especially MariaDB 11+), or "mysql" for MySQL
      type: mariadb
      table-prefix: xaliredeem_
-     mysql:
+     remote:
        host: db.internal
        port: 3306
        database: xaliredeem

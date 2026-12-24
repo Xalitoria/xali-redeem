@@ -3,6 +3,7 @@ package mc.xalitoria.redeem.paper.service
 import com.xalitoria.util.cache.OfflineCache
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.send
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -376,7 +377,7 @@ class RedeemService(private val plugin: XaliRedeem) {
     private suspend fun deliverPending(player: Player, stored: StoredReward): DeliveryState {
         val needed = stored.reward.effectiveRequiredSlots()
         val done = CompletableDeferred<DeliveryState>()
-        val scheduled = runCatching {
+        val scheduled = try {
             player.scheduler.run(plugin, {
                 var deliveryStarted = false
                 try {
@@ -398,7 +399,11 @@ class RedeemService(private val plugin: XaliRedeem) {
                     done.complete(if (deliveryStarted) DeliveryState.DELIVERY_ERROR else DeliveryState.PRECHECK_FAILED)
                 }
             }, { done.complete(DeliveryState.PRECHECK_FAILED) })
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
         return if (scheduled == null) DeliveryState.PRECHECK_FAILED else done.await()
     }
 
@@ -547,7 +552,7 @@ class RedeemService(private val plugin: XaliRedeem) {
      */
     private suspend fun deliverVoucher(player: Player, voucher: Voucher): DeliveryState {
         val done = CompletableDeferred<DeliveryState>()
-        val scheduled = runCatching {
+        val scheduled = try {
             player.scheduler.run(plugin, {
                 var deliveryStarted = false
                 try {
@@ -573,7 +578,11 @@ class RedeemService(private val plugin: XaliRedeem) {
                     done.complete(if (deliveryStarted) DeliveryState.DELIVERY_ERROR else DeliveryState.PRECHECK_FAILED)
                 }
             }, { done.complete(DeliveryState.PRECHECK_FAILED) })
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
         return if (scheduled == null) DeliveryState.PRECHECK_FAILED else done.await()
     }
 

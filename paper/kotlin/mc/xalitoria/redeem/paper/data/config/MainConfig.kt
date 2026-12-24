@@ -21,7 +21,7 @@ data class MainConfig(
     val database: DatabaseConfig = DatabaseConfig(
         tablePrefix = "xaliredeem_",
         sqlite = DatabaseConfig.Sqlite("xaliredeem.db"),
-        mysql = DatabaseConfig.Mysql(database = "xaliredeem"),
+        remote = DatabaseConfig.Remote(database = "xaliredeem"),
     ),
 ) {
     /** XaliMenu voucher-menu settings. */

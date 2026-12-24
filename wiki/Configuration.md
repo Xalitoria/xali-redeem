@@ -35,16 +35,16 @@ XaliRedeem keeps its config, language files, voucher definitions, default menu, 
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `database.type` | Text | `sqlite` | Database backend: `sqlite`, `mariadb`, or `mysql`. Use `mariadb` for MariaDB servers. |
+| `database.type` | Text | `sqlite` | Database backend: `sqlite`, `mariadb`, `mysql`, or `postgresql` (`postgres`). Use `mariadb` for MariaDB servers. |
 | `database.table-prefix` | Text | `xaliredeem_` | Prefix for database table names (letters, digits, and underscores only). Restart the server to apply changes. |
 | `database.sqlite.filename` | Text | `xaliredeem.db` | SQLite file path inside `plugins/XaliRedeem/`. |
-| `database.mysql.host` | Text | `localhost` | MariaDB or MySQL host address. |
-| `database.mysql.port` | Number | `3306` | MariaDB or MySQL port. |
-| `database.mysql.database` | Text | `xaliredeem` | Target database name. |
-| `database.mysql.username` | Text | `root` | Database username. |
-| `database.mysql.password` | Text | `""` | Database password. |
-| `database.mysql.use-ssl` | Boolean | `false` | Enables TLS/SSL encryption for database connections. |
-| `database.mysql.pool-size` | Number | `10` | Maximum pooled database connections open at once. |
+| `database.remote.host` | Text | `localhost` | Remote database host address. |
+| `database.remote.port` | Number | `3306` | Remote database port (`3306` for MariaDB/MySQL, `5432` for PostgreSQL). |
+| `database.remote.database` | Text | `xaliredeem` | Target database name. |
+| `database.remote.username` | Text | `root` | Database username (`root` for MariaDB/MySQL, `postgres` for PostgreSQL). |
+| `database.remote.password` | Text | `""` | Database password. |
+| `database.remote.use-ssl` | Boolean | `false` | Enables TLS/SSL encryption for database connections. |
+| `database.remote.pool-size` | Number | `10` | Maximum pooled database connections open at once. |
 
 ## Copy-Paste Database Setups
 
@@ -96,7 +96,7 @@ database:
   # Always use "mariadb" for MariaDB, or "mysql" for MySQL
   type: mariadb
   table-prefix: xaliredeem_
-  mysql:
+  remote:
     host: db.internal
     port: 3306
     database: xaliredeem
